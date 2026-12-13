@@ -237,3 +237,14 @@ def test_blind_descartar_y_pase_automatico():
     assert e.blind is not None and 0.3 < e.blind_mix < 0.7
     e.tick(t + 1.2)
     assert e.blind is None and e.tick(t + 1.3)[49] == 255
+
+
+def test_transicion_no_se_nota_al_subir_el_fader():
+    e = make()                      # azules
+    e.set_attrs(PAR, {"dim": 0})
+    e.set_color_fade(5)
+    e.set_color(PAR, [1, 0, 0, 0])  # apagados: el color cambia de una
+    assert not e.cfades
+    e.set_attrs(PAR, {"dim": 0.6})  # el fader de intensidad es inmediato y ya en rojo
+    fr = e.tick(time.monotonic() + 0.05)
+    assert fr[48] == 153 and fr[49] == 255 and fr[51] == 0

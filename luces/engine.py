@@ -387,6 +387,12 @@ class Engine:
         with self.lock:
             if {"r", "g", "b", "w"} & set(attrs):
                 self._drop_fx(ids, "color")  # mezclar a mano manda sobre los efectos de color
+            if "dim" in attrs:
+                # al prender con el fader un equipo que estaba apagado, aparece ya con su color
+                # (si quedaba una transición de color pendiente, no se ve "cambiando" al subirlo)
+                for fid in ids:
+                    if fid in self.cfades and float(self.look.get(fid, {}).get("dim", 0) or 0) <= 0.01:
+                        del self.cfades[fid]
             for fid in ids:
                 for k, v in attrs.items():
                     if k in CONTINUOUS or k == "strobe":
@@ -408,8 +414,9 @@ class Engine:
                     continue
                 tmp = dict(self.look[fid])
                 apply_color(prof, tmp, rgbw)
-                if dur > 0 and any(k in tmp for k in ("r", "g", "b", "w")):
-                    src = shown.get(fid, {})
+                src = shown.get(fid, {}) if shown else {}
+                # la transición solo tiene sentido si el equipo se está viendo; apagado, cambia de una
+                if dur > 0 and any(k in tmp for k in ("r", "g", "b", "w")) and float(src.get("dim", 0) or 0) > 0.01:
                     self.cfades[fid] = {"from": {k: float(src.get(k, tmp[k])) for k in ("r", "g", "b", "w") if k in tmp},
                                         "start": now, "dur": dur}
                 self._color_fading = True
