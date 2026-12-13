@@ -134,7 +134,13 @@
     const F = { speedFromV, vFromSpeed, speedText };
     const groups = () => (S.groups || []).filter((g) => g.tipo !== 'humo' && g.ids.length);
     if (bank === 'grupos') {
-      return [{
+      const blind = S.blind ? [{
+        key: 'blind', label: 'Blind', color: '#7aa2ff', value: ctx.blindMix ?? S.blind.mix,
+        text: pctTxt(ctx.blindMix ?? S.blind.mix), fmt: pctTxt,
+        onSet: (v) => sendLatest('fd:blind', 'blind_mix', { value: v }),
+        btn: { label: 'A vivo', title: 'Pasa lo programado con el fundido del show', click: () => api('blind_go', {}) },
+      }] : [];
+      return [...blind, {
         key: 'master', label: 'Master', color: '#d9a55b', value: S.master, text: pctTxt(S.master), fmt: pctTxt,
         onSet: (v) => sendLatest('fd:master', 'master', { value: v }),
         btn: { label: 'Blackout', on: S.blackout, title: 'Apaga todo (tecla B)', click: () => api('blackout', { on: !S.blackout }) },

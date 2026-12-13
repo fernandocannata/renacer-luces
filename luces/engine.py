@@ -66,6 +66,11 @@ class Engine:
         self.fx = []
         self.fade = None
         self.cfades = {}            # transiciones de color por equipo
+        # BLIND: lo que ve el público queda congelado en self.blind mientras se programa
+        # aparte; el fader Blind (blind_mix) pasa de uno a otro
+        self.blind = None
+        self.blind_mix = 0.0
+        self.blind_auto = None      # (inicio, duración, desde) del pase automático a vivo
         self._color_fading = False
         self.master = 1.0
         self.blackout = False
@@ -859,15 +864,24 @@ class Engine:
             return (self.bpm / 60.0) / max(float(fx.get("beats", 4)), 0.25) * mult
         return max(float(fx.get("hz", 0.5)), 0.0) * mult
 
-    def _apply_fx(self, cur, dt):
+    def _apply_fx(self, cur, dt, fxlist=None, advanced=None):
+        """Aplica los efectos sobre cur. fxlist: otra lista (la del público en BLIND);
+        advanced: ids cuya fase ya avanzó en este cuadro (no se cuentan dos veces)."""
+        main = fxlist is None
+        fxlist = self.fx if main else fxlist
         live = set()
         done = []
         msize = float(self.show["settings"].get("mov_size", 1.0))
-        for fx in self.fx:
+        for fx in fxlist:
             live.add(fx["id"])
-            ph = self.fx_phase.get(fx["id"], 0.0) + dt * self._fx_rate(fx)
-            self.fx_phase[fx["id"]] = ph
-            if fx["type"] in efectos.ONCE and ph >= 1.0:
+            if advanced is not None and fx["id"] in advanced:
+                ph = self.fx_phase.get(fx["id"], 0.0)
+            else:
+                ph = self.fx_phase.get(fx["id"], 0.0) + dt * self._fx_rate(fx)
+                self.fx_phase[fx["id"]] = ph
+                if advanced is not None:
+                    advanced.add(fx["id"])
+            if main and fx["type"] in efectos.ONCE and ph >= 1.0:
                 done.append(fx["id"])
             if msize != 1.0 and FX_TYPES.get(fx["type"], ("",))[0] == "pos":
                 fx = dict(fx, size=float(fx.get("size", 0.5)) * msize)
@@ -920,9 +934,10 @@ class Engine:
                     v["pan"] = clamp(v["pan"] + dp)
                 if "tilt" in v:
                     v["tilt"] = clamp(v["tilt"] + dtl)
-        for k in list(self.fx_phase):
-            if k not in live:
-                del self.fx_phase[k]
+        if advanced is None:  # llamada suelta: limpia acá (si no, lo hace tick con todas las listas)
+            for k in list(self.fx_phase):
+                if k not in live:
+                    del self.fx_phase[k]
         if done:  # la subida terminó: queda todo prendido, listo para el drop
             ended = [f for f in self.fx if f["id"] in done]
             self.fx = [f for f in self.fx if f["id"] not in done]
@@ -1327,7 +1342,24 @@ class Engine:
                 self.cue_next_at = None
                 self.go()
             cur = self._materialize(now)
-            self._apply_fx(cur, dt)
+            advanced = set()
+            self._apply_fx(cur, dt, None, advanced)
+            prog = None
+            if self.blind is not None:
+                if self.blind_auto:
+                    t0, dur, m0 = self.blind_auto
+                    self.blind_mix = m0 + (1.0 - m0) * clamp((now - t0) / dur if dur > 0 else 1.0)
+                live = copy.deepcopy(self.blind["look"])
+                self._apply_fx(live, dt, self.blind["fx"], advanced)
+                prog = cur
+                cur = self._blind_mix_looks(live, prog, self.blind_mix)
+                if self.blind_mix >= 0.999:   # el fader llegó arriba: lo programado ya está en vivo
+                    self.blind = None
+                    self.blind_auto = None
+                    self.changed()
+            for k in list(self.fx_phase):
+                if k not in advanced:
+                    del self.fx_phase[k]
             frame = bytearray(512)
             preview = {}
             soft_strobe_on = frac(now * 12.0) < 0.5
@@ -1377,7 +1409,15 @@ class Engine:
                     self._refresh_channels(frame, f, prof, now)
                 if f["id"] in self._wake:
                     self._wake_channels(frame, f, prof, now)
-                pv = self._preview(prof, c, v)
+                if prog is not None and f["id"] in prog:
+                    # en BLIND el dibujo muestra lo que se está programando, no lo que ve el público
+                    pv_v = dict(prog[f["id"]])
+                    if light:
+                        pv_v["dim"] = pv_v["dim"] * self.master * sub * (0.0 if self.blackout else 1.0)
+                    pv = self._preview(prof, c, pv_v)
+                    v = pv_v
+                else:
+                    pv = self._preview(prof, c, v)
                 if "pan" in v:
                     pv["x"], pv["y"] = (round(q, 3) for q in self.pt_to_xy(f["id"], v["pan"], v.get("tilt", 0.5)))
                 preview[f["id"]] = pv
@@ -1386,6 +1426,66 @@ class Engine:
             self.frame = bytes(frame)
             self.preview = preview
             return self.frame
+
+    # ------------------------------------------------------------ BLIND ---
+    @staticmethod
+    def _blind_mix_looks(live, prog, m):
+        if m <= 0.0:
+            return live
+        out = {}
+        for fid, pv in prog.items():
+            lv = live.get(fid)
+            if lv is None:
+                out[fid] = pv
+                continue
+            o = {}
+            for k, b in pv.items():
+                a = lv.get(k, b)
+                if k in CONTINUOUS and isinstance(a, (int, float)) and isinstance(b, (int, float)):
+                    o[k] = a + (b - a) * m
+                else:
+                    o[k] = b if m >= 0.5 else a
+            out[fid] = o
+        return out
+
+    def blind_on(self):
+        """Entra en BLIND: el público sigue viendo lo de ahora; lo que se cambie queda aparte."""
+        with self.lock:
+            if self.blind is None:
+                self.blind = {"look": copy.deepcopy(self.look), "fx": copy.deepcopy(self.fx)}
+                self.blind_mix = 0.0
+                self.blind_auto = None
+                self.changed()
+
+    def set_blind_mix(self, v):
+        with self.lock:
+            if self.blind is None:
+                return
+            self.blind_auto = None
+            self.blind_mix = clamp(float(v))
+            self.changed()
+
+    def blind_go(self, seconds=None):
+        """Pasa lo programado a vivo con un fundido (por defecto, el del show)."""
+        with self.lock:
+            if self.blind is None:
+                return
+            dur = float(self.show["settings"].get("fade", 1.0) if seconds is None else seconds)
+            self.blind_auto = (time.monotonic(), max(0.0, dur), self.blind_mix)
+            self.changed()
+
+    def blind_cancel(self):
+        """Descarta lo programado en BLIND y vuelve a lo que ve el público."""
+        with self.lock:
+            if self.blind is None:
+                return
+            self.look = copy.deepcopy(self.blind["look"])
+            self.fx = copy.deepcopy(self.blind["fx"])
+            self.fade = None
+            self.cfades = {}
+            self.blind = None
+            self.blind_auto = None
+            self.changed()
 
     REFRESH_ATTRS = ("intensity", "red", "green", "blue", "white")
     REFRESH_EVERY = 2.0    # segundos entre refrescos aunque no cambie nada
@@ -1570,6 +1670,7 @@ class Engine:
                 "cue_auto": self.cue_next_at is not None,
                 "test": {str(k): v for k, v in self.test.items()},
                 "conflicts": self.conflicts(),
-                "rig": self.rig(), "movers": self.movers(), "movers_xy": self.movers_xy(), "groups": self.groups(), "grupos_propios": self.custom_groups(), "can_undo_clear": self._undo is not None,
+                "rig": self.rig(), "movers": self.movers(), "movers_xy": self.movers_xy(), "groups": self.groups(), "grupos_propios": self.custom_groups(),
+                "blind": None if self.blind is None else {"mix": round(self.blind_mix, 3), "auto": bool(self.blind_auto)}, "can_undo_clear": self._undo is not None,
                 "version": self.version,
             })

@@ -52,6 +52,7 @@
         <p class="hint" id="s2rate"></p>
       </div>
     </span>
+    <button id="btnBlind" title="Programar sin que lo vea el público: después lo pasás con el fader Blind o con «A vivo»">Blind</button>
     <button id="btnClear" title="Vuelve todo a cero, como recién abierto. Se puede deshacer.">Clear</button>
     <button id="btnBlackout" title="Apaga todo hasta que lo vuelvas a tocar (tecla B)">Blackout</button>
   </div>
@@ -69,6 +70,10 @@
   <section id="operar" class="view on">
     <div class="col">
       <div class="colhead"><h2>Escenario</h2><span class="hint" id="selCount"></span><button class="small ghost" id="stageEdit" title="Agregar truss y lugares en el piso, mover equipos de fila">Editar</button></div>
+      <div class="blindbar" id="blindBar" hidden>
+        <b>BLIND</b><span>El público sigue viendo lo de antes. Programá y después subí el fader <b>Blind</b> o tocá:</span>
+        <button class="primary small" id="blindGo">A vivo</button><button class="ghost small" id="blindCancel">Descartar</button>
+      </div>
       <div class="chips" id="groupChips"></div>
       <div class="chips mygroups" id="myGroups"></div>
       <div id="tileGroups"></div>

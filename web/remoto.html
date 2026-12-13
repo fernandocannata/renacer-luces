@@ -18,6 +18,7 @@
     <button id="tap">Tap</button>
     <button id="vdj" class="vdj" aria-pressed="false"><span class="sdot"></span>VDJ</button>
   </div>
+  <button id="blindBtn" class="blindbtn" aria-pressed="false">Blind</button>
   <button id="bo" class="bo">Blackout</button>
 </header>
 
@@ -29,6 +30,10 @@
 </div>
 </div>
 
+<div class="blindbar" id="blindBar" hidden>
+  <b>BLIND</b><span>El público ve lo de antes. Programá y subí el fader Blind (en Faders) o:</span>
+  <button id="blindGo">A vivo</button><button id="blindCancel" class="ghost">Descartar</button>
+</div>
 <div class="master"><label for="master">Master</label><input type="range" id="master" min="0" max="1" step="0.01"><output id="masterVal">100%</output></div>
 
 <main>

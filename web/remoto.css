@@ -221,3 +221,15 @@ svg .hz { stroke: rgba(242, 235, 223, .14); stroke-width: 1; stroke-dasharray: 3
 .chips .gdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--gc); margin-right: 6px; vertical-align: 0; }
 .chips .mgnew { border-style: dashed; }
 .chips .mgnew:disabled { opacity: .4; }
+
+/* BLIND */
+.blindbtn { padding: 10px 10px; background: transparent; border-color: rgba(122,162,255,.5); color: #9db9ff; }
+.blindbtn.on { background: #7aa2ff; color: #0a1330; box-shadow: 0 0 14px rgba(122,162,255,.6); }
+.blindbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 8px 12px 0; padding: 10px; border-radius: var(--r);
+  background: rgba(122,162,255,.13); border: 1px solid rgba(122,162,255,.55); font-size: 13.5px; }
+.blindbar[hidden] { display: none; }
+.blindbar > b { color: #9db9ff; letter-spacing: .08em; }
+.blindbar span { flex: 1 1 100%; color: var(--muted); }
+.blindbar button { flex: 1; padding: 12px; }
+#blindGo { background: #7aa2ff; color: #0a1330; }
+body:has(#blindBar:not([hidden])) .fdbank { height: max(300px, calc(100vh - 480px)); }

@@ -125,6 +125,15 @@ function onSync(s) {
   renderPalettes();
   renderMyGroups();
   renderCfade();
+  renderBlind();
+}
+
+function renderBlind() {
+  const on = !!S.blind;
+  $('#btnBlind').classList.toggle('on', on);
+  $('#blindBar').hidden = !on;
+  document.body.classList.toggle('blind-on', on);
+  $('#blindGo').textContent = `A vivo (${Number(S.settings.fade ?? 1).toFixed(1).replace('.', ',')} s)`;
 }
 
 function onLive(d) {
@@ -151,6 +160,7 @@ function onLive(d) {
   if (st) st.style.setProperty('--smoke', smoke.toFixed(2));
   $('#beat').classList.toggle('hit', d.beat < 0.15);
   if (d.sync) renderSync(d.sync);
+  if (S && S.blind && fdBank === 'grupos') renderFaders();   // el fader Blind sube solo con «A vivo»
   renderOut(d.out);
   if (S && d.cue !== S.cue_index) { S.cue_index = d.cue; sigs.cues = null; renderCues(); }
   drawXYPoints();
@@ -164,7 +174,7 @@ function renderFaders() {
   if (!S || !INIT) return;
   for (const b of $$('#fdTabs button')) b.classList.toggle('on', b.dataset.bank === fdBank);
   const ids = selIds();
-  const defs = window.Faders.defs(fdBank, { S, ids, capsOf, lookOf, api, sendLatest });
+  const defs = window.Faders.defs(fdBank, { S, ids, capsOf, lookOf, api, sendLatest, blindMix: LIVE && LIVE.blind != null ? LIVE.blind : undefined });
   $('#fdHint').textContent = fdBank === 'sel' && !ids.length ? 'Elegí equipos en el escenario: acá aparecen sus faders (intensidad, mezcla de color, strobo, altura…).'
     : fdBank === 'sel' && !defs.length ? 'Lo elegido no tiene nada para manejar con faders.' : '';
   window.Faders.render($('#fdBank'), defs);
@@ -990,6 +1000,9 @@ function buildStatic() {
   s2pop.addEventListener('click', (e) => { const b = e.target.closest('[data-s2div]'); if (b) api('strobe2_set', { sync: true, div: +b.dataset.s2div }); });
   $('#s2hz').oninput = (e) => { $('#s2hzVal').textContent = (+e.target.value).toFixed(1) + '/s'; sendLatest('s2hz', 'strobe2_set', { sync: false, hz: +e.target.value }); };
   $('#s2white').onchange = (e) => api('strobe2_set', { white: e.target.checked });
+  $('#btnBlind').onclick = () => api('blind', { on: !S.blind });
+  $('#blindGo').onclick = () => api('blind_go', {});
+  $('#blindCancel').onclick = () => api('blind_cancel');
   $('#btnClear').onclick = async () => {
     if (!(await api('clear_all'))) return;
     sel.clear(); lastScene = null; sigs.scenes = null; selectionChanged(); renderScenes();

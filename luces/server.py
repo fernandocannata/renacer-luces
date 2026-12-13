@@ -60,7 +60,7 @@ from .fixtures import CHANNEL_ATTRS, PALETTE, Library
 from .storage import Storage, base_dir, default_show, safe_name
 
 APP_NAME = "Renacer LightShow"
-APP_VERSION = "2.5"
+APP_VERSION = "2.6"
 
 
 def _read_build():
@@ -81,7 +81,7 @@ APP_BUILD = _read_build()
 REMOTE_COMMANDS = {
     "set_attrs", "set_color", "set_wheel", "set_position", "set_positions", "fan", "locate", "clear",
     "add_fx", "update_fx", "remove_fx", "recall_scene", "recall_position", "front_layout", "front_height",
-    "go", "back", "stop_cues", "master", "blackout", "hold", "submaster", "fx_globals", "palette", "show_settings", "color_fade", "group_create", "group_update", "group_delete", "tap", "bpm", "sync_set", "strobe2_set",
+    "go", "back", "stop_cues", "master", "blackout", "hold", "submaster", "fx_globals", "palette", "show_settings", "color_fade", "group_create", "group_update", "group_delete", "blind", "blind_mix", "blind_go", "blind_cancel", "tap", "bpm", "sync_set", "strobe2_set",
     "clear_all", "undo_clear", "wake",
 }
 
@@ -316,6 +316,14 @@ class App:
             elif kind not in ("flash", "strobe", "strobe2", "humo"):
                 raise ValueError("Botón desconocido")
             e.set_hold(c["kind"], c["on"])
+        elif cmd == "blind":
+            e.blind_on() if c.get("on", True) else e.blind_cancel()
+        elif cmd == "blind_mix":
+            e.set_blind_mix(c["value"])
+        elif cmd == "blind_go":
+            e.blind_go(c.get("seconds"))
+        elif cmd == "blind_cancel":
+            e.blind_cancel()
         elif cmd == "color_fade":
             e.set_color_fade(c["seconds"])
         elif cmd == "group_create":
@@ -534,6 +542,7 @@ def make_handler(app):
                         self._event("sync", snap)
                     self._event("live", {"pv": eng.preview, "beat": round(eng.beat_phase, 3),
                                          "cue": eng.cue_index, "out": app.output.status(),
+                                         "blind": round(eng.blind_mix, 3) if eng.blind is not None else None,
                                          "sync": app.sync_status()})
                     time.sleep(1 / 15)
                 self._event("bye", {})

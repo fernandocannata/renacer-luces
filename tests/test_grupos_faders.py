@@ -200,3 +200,40 @@ def test_grupos_propios_con_la_seleccion():
     assert e.custom_groups()[0]["ids"] == [PAR[0]]
     e.delete_group(gid)
     assert e.custom_groups() == [] and "c:" + gid not in e.show["settings"]["submasters"]
+
+
+def test_blind_programa_sin_que_lo_vea_el_publico():
+    e = make()                         # pares en azul
+    e.set_attrs(PAR, {"dim": 1})
+    a = 48 + 1                         # canal de rojo del par 1
+    e.tick()
+    e.blind_on()
+    e.set_color(PAR[:2], [1, 0, 0, 0])  # se programa rojo en blind
+    e.add_fx(PAR[:2], "pulso")
+    fr = e.tick()
+    assert fr[a] == 0 and fr[a + 2] == 255          # el público sigue viendo azul
+    assert e.preview[PAR[0]]["c"].lower().startswith("#ff")   # el dibujo muestra lo programado
+    e.set_blind_mix(0.5)
+    fr = e.tick()
+    assert 100 < fr[a] < 160                          # a mitad del fader, mitad y mitad
+    e.set_blind_mix(1.0)
+    e.tick()
+    assert e.blind is None                            # arriba de todo: ya está en vivo
+    assert e.look[PAR[0]]["r"] == 1 and any(f["type"] == "pulso" for f in e.fx)
+
+
+def test_blind_descartar_y_pase_automatico():
+    e = make()
+    e.set_attrs(PAR, {"dim": 1})
+    e.blind_on()
+    e.set_color(PAR, [1, 0, 0, 0])
+    e.blind_cancel()
+    assert e.blind is None and e.look[PAR[0]]["b"] == 1 and e.look[PAR[0]]["r"] == 0
+    e.blind_on()
+    e.set_color(PAR, [1, 0, 0, 0])
+    e.blind_go(1.0)
+    t = time.monotonic()
+    e.tick(t + 0.5)
+    assert e.blind is not None and 0.3 < e.blind_mix < 0.7
+    e.tick(t + 1.2)
+    assert e.blind is None and e.tick(t + 1.3)[49] == 255

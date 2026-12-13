@@ -129,6 +129,9 @@ function buildStatic() {
   $('#tap').onclick = () => api('tap');
   $('#vdj').onclick = () => { const on = !S.sync_ext; api('sync_set', { on }).then((ok) => ok && toast(on ? 'El tempo sigue a VirtualDJ' : 'Tempo manual: usá Tap')); };
   $('#bo').onclick = () => api('blackout', { on: !S.blackout });
+  $('#blindBtn').onclick = () => api('blind', { on: !S.blind });
+  $('#blindGo').onclick = () => api('blind_go', {});
+  $('#blindCancel').onclick = () => api('blind_cancel');
   $('#master').oninput = (e) => { $('#masterVal').textContent = pct(+e.target.value); sendLatest('master', 'master', { value: +e.target.value }); };
   for (const b of $$('[data-hold]')) {
     const k = b.dataset.hold;
@@ -258,6 +261,7 @@ function onLive(d) {
   $('#beat').classList.toggle('hit', d.beat < 0.15);
   if (d.sync) renderSync(d.sync);
   if (S && d.cue !== S.cue_index) { S.cue_index = d.cue; renderCues(); }
+  if (S && S.blind && fdBank === 'grupos') renderFaders();
 }
 function renderSync(sy) {
   const b = $('#vdj');
@@ -270,6 +274,8 @@ function render() {
   if (!S) return;
   $('#bpm').textContent = Math.round(S.bpm);
   $('#bo').classList.toggle('on', S.blackout);
+  $('#blindBtn').classList.toggle('on', !!S.blind); $('#blindBtn').setAttribute('aria-pressed', !!S.blind);
+  $('#blindBar').hidden = !S.blind;
   for (const b of $$('[data-hold]')) b.classList.toggle('held', S.holds.includes(b.dataset.hold));
   if (document.activeElement !== $('#master')) $('#master').value = S.master;
   $('#masterVal').textContent = pct(S.master);
@@ -280,7 +286,7 @@ function renderFaders() {
   for (const b of $$('#fdTabs button')) b.classList.toggle('on', b.dataset.bank === fdBank);
   const ids = groupIds();
   $('#fdSel').style.display = fdBank === 'sel' ? '' : 'none';
-  const defs = window.Faders.defs(fdBank, { S, ids, capsOf, lookOf, api, sendLatest });
+  const defs = window.Faders.defs(fdBank, { S, ids, capsOf, lookOf, api, sendLatest, blindMix: LIVE && LIVE.blind != null ? LIVE.blind : undefined });
   $('#fdHint').textContent = fdBank === 'sel' && !ids.length ? 'Elegí arriba los equipos.' : fdBank === 'sel' && !defs.length ? 'Lo elegido no tiene nada para manejar con faders.' : '';
   window.Faders.render($('#fdBank'), defs);
 }
