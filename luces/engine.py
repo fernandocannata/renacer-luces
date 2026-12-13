@@ -417,9 +417,7 @@ class Engine:
                     if k in tmp:
                         self._set(fid, k, tmp[k])
                 self._color_fading = False
-                # si estaba apagado, al elegir color lo prende
-                if self.look[fid].get("dim", 1) == 0:
-                    self._set(fid, "dim", 1.0)
+                # elegir un color no cambia la intensidad: si estaba apagado, sigue apagado
             self._drop_fx(ids, "color")
             self.changed()
 

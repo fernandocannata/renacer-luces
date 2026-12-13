@@ -168,6 +168,7 @@ def test_strobo2_al_tempo_y_libre():
     e = make()
     pars = ["eq_par%d" % i for i in range(1, 9)]
     e.set_color(pars, [1, 0, 0, 0])
+    e.set_attrs(pars, {"dim": 1})
     e.set_bpm(120)
     e.set_strobe2(sync=True, div=2)  # 4 destellos por segundo
     e.set_hold("strobe2", True)

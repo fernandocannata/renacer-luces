@@ -111,6 +111,7 @@ def test_despertar_sube_y_baja_de_a_un_canal():
     e = make()
     assert e.lib.get("tecshow_nebula_quad14_8ch")["despertar"]
     e.set_color(PAR, [1, 0.8, 0, 0])               # amarillo
+    e.set_attrs(PAR, {"dim": 1})
     t0 = time.monotonic()
     assert e.wake() == 8                            # los 8 pares del show de ejemplo
     seen = []

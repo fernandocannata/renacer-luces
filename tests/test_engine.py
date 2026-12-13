@@ -40,7 +40,8 @@ def test_patch_por_defecto():
 
 def test_par_color_y_dimmer():
     e = make()
-    e.set_color(["eq_par1"], [1, 0, 0, 0])   # rojo, se prende solo
+    e.set_color(["eq_par1"], [1, 0, 0, 0])   # rojo
+    e.set_attrs(["eq_par1"], {"dim": 1})
     f = e.tick()
     # par1 en dirección 49: dim, R, G, B, W, strobo, función, velocidad
     assert ch(f, 49) == 255 and ch(f, 50) == 255 and ch(f, 51) == 0 and ch(f, 53) == 0
@@ -95,6 +96,7 @@ def test_blackout_flash_strobo_humo():
 def test_escena_con_fundido():
     e = make()
     e.set_color(PAR, [1, 0, 0, 0])
+    e.set_attrs(PAR, {"dim": 1})
     a = e.save_scene("Roja")
     e.clear()
     assert ch(e.tick(), 50) == 0
@@ -108,6 +110,7 @@ def test_escena_con_fundido():
 def test_cambio_manual_durante_fundido_es_inmediato():
     e = make()
     e.set_color(PAR, [1, 0, 0, 0])
+    e.set_attrs(PAR, {"dim": 1})
     a = e.save_scene("Roja")
     e.clear()
     t0 = time.monotonic()
@@ -269,3 +272,11 @@ def test_medios_colores_no_se_eligen_solos():
              {"nombre": "Rojo / Verde", "dmx": 8, "hex": "#ff2020", "hex2": "#24e04a"},
              {"nombre": "Rojo", "dmx": 12, "hex": "#ff2020"}]
     assert slots[nearest_slot(slots, (1, 0, 0))]["nombre"] == "Rojo"
+
+
+def test_elegir_color_no_prende_un_equipo_apagado():
+    e = make()
+    e.set_attrs(["eq_par1"], {"dim": 0})
+    e.set_color(["eq_par1"], [1, 0, 0, 0])
+    f = e.tick()
+    assert ch(f, 49) == 0 and ch(f, 50) == 255   # queda apagado, pero ya con el rojo puesto
