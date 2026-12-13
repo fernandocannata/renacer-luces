@@ -154,3 +154,49 @@ def test_truss_y_piso_editables():
     e.add_row("piso", "Vacía")
     e.remove_row("Vacía")
     assert all(g["name"] != "Vacía" for g in e.groups())
+
+
+def test_transicion_de_color():
+    e = make()                       # los pares arrancan en azul
+    e.set_attrs(PAR, {"dim": 1})
+    e.set_color_fade(2)
+    t = time.monotonic()
+    e.set_color(PAR, [1, 0, 0, 0])   # a rojo, en 2 segundos
+    a = 48 + 1                       # canal de rojo del par 1
+    mid = e.tick(t + 1.0)
+    assert 60 < mid[a] < 200 and 60 < mid[a + 2] < 200   # a mitad de camino: algo de rojo y algo de azul
+    end = e.tick(t + 2.2)
+    assert end[a] == 255 and end[a + 2] == 0
+    # de golpe
+    e.set_color_fade(0)
+    e.set_color(PAR, [0, 1, 0, 0])
+    fr = e.tick(time.monotonic())
+    assert fr[a + 1] == 255 and fr[a] == 0
+    # un fader (mezcla a mano) corta la transición de ese color
+    e.set_color_fade(4)
+    e.set_color(PAR, [1, 0, 0, 0])
+    e.set_attrs(PAR, {"g": 0.0})
+    fr = e.tick(time.monotonic() + 0.1)
+    assert fr[a + 1] == 0
+
+
+def test_grupos_propios_con_la_seleccion():
+    e = make()
+    gid = e.create_group([PAR[0], PAR[3], PAR[4]])
+    g = e.custom_groups()[0]
+    assert g["name"] == "Grupo 1" and g["ids"] == [PAR[0], PAR[3], PAR[4]] and g["color"]
+    # su fader baja solo esos
+    e.set_attrs(PAR, {"dim": 1})
+    e.set_submaster("c:" + gid, 0.0)
+    d = dims(run(e, 1.5)[-1])
+    assert d[0] == 0 and d[3] == 0 and d[4] == 0 and d[1] == 255
+    # flash del grupo
+    e.set_hold("gc:" + gid, True)
+    assert dims(e.tick())[0] == 255
+    e.set_hold("gc:" + gid, False)
+    e.update_group(gid, name="Puntas", ids=[PAR[0], PAR[7]])
+    assert e.custom_groups()[0]["name"] == "Puntas" and e.custom_groups()[0]["ids"] == [PAR[0], PAR[7]]
+    e.remove_fixture(PAR[7])
+    assert e.custom_groups()[0]["ids"] == [PAR[0]]
+    e.delete_group(gid)
+    assert e.custom_groups() == [] and "c:" + gid not in e.show["settings"]["submasters"]

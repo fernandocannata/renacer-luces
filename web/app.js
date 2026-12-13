@@ -123,6 +123,8 @@ function onSync(s) {
   renderShow();
   renderFaders();
   renderPalettes();
+  renderMyGroups();
+  renderCfade();
 }
 
 function onLive(d) {
@@ -305,17 +307,18 @@ function iconOf(f) {
   return mover ? 'beam' : t === 'strobo' ? 'strobo' : t === 'humo' ? 'humo' : 'tacho';
 }
 
+const gdots = (id) => { const gs = myGroups().filter((g) => g.ids.includes(id)); return gs.length ? `<span class="gdots">${gs.map((g) => `<i style="background:${esc(g.color)}" title="${esc(g.name)}"></i>`).join('')}</span>` : ''; };
 let stageEdit = false, addRowOpen = null;   // modo "Editar escenario" y fila con el formulario de agregar abierto
 function rowsOf(lugar) { return (S.groups || []).filter((g) => g.lugar === lugar); }
 function renderTiles() {
-  const sig = [fixtures().map((f) => [f.id, f.name, f.profile, f.icono, f.address, PROF[f.profile]?.icono]), S.groups, stageEdit, addRowOpen];
+  const sig = [fixtures().map((f) => [f.id, f.name, f.profile, f.icono, f.address, PROF[f.profile]?.icono]), S.groups, stageEdit, addRowOpen, myGroups()];
   if (changed('tiles', sig)) {
     // cada grupo es una fila: colgada de un truss o apoyada en el piso (se editan con "Editar escenario")
     const tileHtml = (f, i) => {
       const t = typeOf(f.id), ic = iconOf(f), info = ICONS[ic];
       return `<button class="tile t-${t} i-${ic} ${info.mover ? 'mover' : ''}" data-id="${f.id}" title="${esc(f.name)} — dirección ${f.address}"
           ${stageEdit ? 'draggable="true"' : ''} style="--by:${(info.lens / 40 * 46).toFixed(1)}px;--spread:${info.spread}">
-          <span class="beam"></span>${fixtureSvg(ic)}<span class="nm">${i + 1}${stageEdit ? `<small>d${f.address}</small>` : ''}</span></button>`;
+          <span class="beam"></span>${fixtureSvg(ic)}<span class="nm">${i + 1}${stageEdit ? `<small>d${f.address}</small>` : ''}</span>${gdots(f.id)}</button>`;
     };
     const ctl = (g, list, i) => {
       const n = esc(g.name);
@@ -411,6 +414,30 @@ function paintSelection() {
   for (const t of $$('.tile')) t.classList.toggle('sel', sel.has(t.dataset.id));
   const n = sel.size;
   $('#selCount').textContent = n ? `${n} seleccionado${n > 1 ? 's' : ''}` : '';
+  renderMyGroups();
+}
+
+/* grupos propios: se arman con la selección, se ven en el mapa y tienen su fader */
+const myGroups = () => (S && S.grupos_propios) || [];
+function renderMyGroups() {
+  if (!S) return;
+  const cur = selIds().slice().sort().join(',');
+  const gs = myGroups();
+  if (!changed('mygroups', [gs, cur, stageEdit, sel.size])) return;
+  $('#myGroups').innerHTML = gs.map((g) => {
+    const same = g.ids.slice().sort().join(',') === cur;
+    return `<span class="mg ${same ? 'cur' : ''}" style="--gc:${esc(g.color)}">
+      <button class="ghost" data-g="cg:${esc(g.id)}" title="Elegir ${esc(g.name)} (${g.ids.length})"><i></i>${esc(g.name)}</button>
+      ${stageEdit ? `<button class="ghost mgx" data-mgren="${esc(g.id)}" title="Cambiar el nombre" aria-label="Cambiar el nombre de ${esc(g.name)}">✎</button>
+        ${sel.size && !same ? `<button class="ghost mgx" data-mgupd="${esc(g.id)}" title="Que el grupo sea la selección de ahora" aria-label="Actualizar ${esc(g.name)} con la selección">↻</button>` : ''}
+        <button class="ghost mgx" data-mgdel="${esc(g.id)}" title="Borrar el grupo" aria-label="Borrar ${esc(g.name)}">×</button>` : ''}
+    </span>`;
+  }).join('') + `<button class="ghost mgnew" data-mgnew ${sel.size ? '' : 'disabled'} title="Elegí equipos en el mapa (por ejemplo el 1, el 4 y el 5) y tocá acá">+ Grupo con la selección</button>`;
+}
+function renderCfade() {
+  const v = Number(S.settings.color_fade || 0);
+  if (!changed('cfade', v)) return;
+  $('#cfade').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => `<button class="${Math.abs(v - k) < 0.01 ? 'on' : ''}" data-cf="${k}" title="${k ? k + ' segundos' : 'Cambia en el momento'}">${k ? k + ' s' : 'Golpe'}</button>`).join('');
 }
 
 function applyGroup(g) {
@@ -421,6 +448,7 @@ function applyGroup(g) {
   else if (g === 'none') next = [];
   else if (g.startsWith('type:')) next = fixtures().filter((f) => typeOf(f.id) === g.slice(5)).map((f) => f.id);
   else if (g.startsWith('grp:')) next = ((S.groups || []).find((x) => x.name === g.slice(4)) || { ids: [] }).ids;
+  else if (g.startsWith('cg:')) next = (myGroups().find((x) => x.id === g.slice(3)) || { ids: [] }).ids;
   else if (g === 'odd') next = base.filter((_, i) => i % 2 === 0);
   else if (g === 'even') next = base.filter((_, i) => i % 2 === 1);
   else if (g === 'h1') next = base.slice(0, Math.ceil(base.length / 2));
@@ -987,7 +1015,7 @@ function buildStatic() {
   });
 
   // equipos
-  $('#stageEdit').onclick = () => { stageEdit = !stageEdit; addRowOpen = null; renderTiles(); };
+  $('#stageEdit').onclick = () => { stageEdit = !stageEdit; addRowOpen = null; renderTiles(); renderMyGroups(); };
   $('#tileGroups').addEventListener('click', async (e) => {
     const mv = e.target.closest('[data-rowmv]');
     if (mv) {  // subir o bajar una fila (entre las de su mismo lugar: truss o piso)
@@ -1005,7 +1033,7 @@ function buildStatic() {
     if (rs) { applyGroup('grp:' + rs.dataset.rowsel); return; }
     const nr = e.target.closest('[data-newrow]');
     if (nr) { const name = await api('row_add', { lugar: nr.dataset.newrow }); if (name) toast(`“${name}” agregado: arrastrá equipos o tocá “+ Equipos”`); return; }
-    if (e.target.closest('[data-stagedone]')) { stageEdit = false; addRowOpen = null; renderTiles(); return; }
+    if (e.target.closest('[data-stagedone]')) { stageEdit = false; addRowOpen = null; renderTiles(); renderMyGroups(); return; }
     const ra = e.target.closest('[data-rowadd]');
     if (ra) { addRowOpen = addRowOpen === ra.dataset.rowadd ? null : ra.dataset.rowadd; renderTiles(); return; }
     if (e.target.closest('[data-addcancel]')) { addRowOpen = null; renderTiles(); return; }
@@ -1025,6 +1053,27 @@ function buildStatic() {
     selectionChanged();
   });
   $('#groupChips').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) applyGroup(b.dataset.g); });
+  $('#myGroups').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-g]'); if (b) { applyGroup(b.dataset.g); return; }
+    if (e.target.closest('[data-mgnew]')) {
+      const ids = selIds(); if (!ids.length) return;
+      const gid = await api('group_create', { ids });
+      if (gid) toast('Grupo creado. Tocá “Editar” en el escenario para cambiarle el nombre.');
+      return;
+    }
+    const ren = e.target.closest('[data-mgren]');
+    if (ren) {
+      const g = myGroups().find((x) => x.id === ren.dataset.mgren); if (!g) return;
+      const name = window.prompt('Nombre del grupo', g.name);
+      if (name && name.trim()) api('group_update', { id: g.id, name: name.trim() });
+      return;
+    }
+    const upd = e.target.closest('[data-mgupd]');
+    if (upd) { api('group_update', { id: upd.dataset.mgupd, ids: selIds() }); return; }
+    const del = e.target.closest('[data-mgdel]');
+    if (del) api('group_delete', { id: del.dataset.mgdel });
+  });
+  $('#cfade').addEventListener('click', (e) => { const b = e.target.closest('[data-cf]'); if (b) api('color_fade', { seconds: +b.dataset.cf }); });
   // escenario: nombre y lugar de cada fila
   $('#tileGroups').addEventListener('change', (e) => {
     const n = e.target.closest('[data-rowname]');

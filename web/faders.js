@@ -146,6 +146,14 @@
           btn: { label: 'Flash', hold: true, title: 'Mantener: ' + g.name + ' a pleno',
             down: () => api('hold', { kind: 'g:' + g.name, on: true }), up: () => api('hold', { kind: 'g:' + g.name, on: false }) },
         };
+      }), ...(S.grupos_propios || []).filter((g) => g.ids.length).map((g) => {
+        const v = (S.settings.submasters || {})['c:' + g.id] ?? 1;
+        return {
+          key: 'c:' + g.id, label: g.name, color: g.color, value: v, text: pctTxt(v), fmt: pctTxt,
+          onSet: (x) => sendLatest('fd:c:' + g.id, 'submaster', { group: 'c:' + g.id, value: x }),
+          btn: { label: 'Flash', hold: true, title: 'Mantener: ' + g.name + ' a pleno',
+            down: () => api('hold', { kind: 'gc:' + g.id, on: true }), up: () => api('hold', { kind: 'gc:' + g.id, on: false }) },
+        };
       })];
     }
     if (bank === 'efx') {

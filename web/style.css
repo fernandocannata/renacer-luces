@@ -738,3 +738,21 @@ span.rowname { padding: 2px 6px; }
 .stagebar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .stagebar .hint { flex: 1 1 100%; margin: 0; order: 3; }
 .stagebar .primary { margin-left: auto; }
+
+/* grupos propios */
+.mygroups { margin-top: -4px; }
+.mygroups .mg { display: inline-flex; align-items: center; border-radius: 8px; }
+.mygroups .mg > button:first-child { display: inline-flex; align-items: center; gap: 6px; border-color: color-mix(in srgb, var(--gc) 60%, transparent); }
+.mygroups .mg i { width: 9px; height: 9px; border-radius: 50%; background: var(--gc); }
+.mygroups .mg.cur > button:first-child { background: color-mix(in srgb, var(--gc) 22%, transparent); color: var(--text); }
+.mygroups .mgx { padding: 6px 7px; font-size: 12px; margin-left: 2px; }
+.mygroups .mgnew { border-style: dashed; }
+.mygroups .mgnew:disabled { opacity: .45; cursor: default; }
+.tile .gdots { position: absolute; top: -2px; right: -1px; display: flex; gap: 2px; z-index: 3; }
+.tile .gdots i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid rgba(0,0,0,.6); }
+/* transición de color */
+.cfade { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.cfade > span { color: var(--muted); font-size: 13px; }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; }
+.seg button { padding: 5px 8px; font-size: 12.5px; background: transparent; border: 1px solid var(--line); }
+.seg button.on { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }

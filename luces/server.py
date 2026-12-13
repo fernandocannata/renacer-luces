@@ -60,7 +60,7 @@ from .fixtures import CHANNEL_ATTRS, PALETTE, Library
 from .storage import Storage, base_dir, default_show, safe_name
 
 APP_NAME = "Renacer LightShow"
-APP_VERSION = "2.4"
+APP_VERSION = "2.5"
 
 
 def _read_build():
@@ -81,7 +81,7 @@ APP_BUILD = _read_build()
 REMOTE_COMMANDS = {
     "set_attrs", "set_color", "set_wheel", "set_position", "set_positions", "fan", "locate", "clear",
     "add_fx", "update_fx", "remove_fx", "recall_scene", "recall_position", "front_layout", "front_height",
-    "go", "back", "stop_cues", "master", "blackout", "hold", "submaster", "fx_globals", "palette", "show_settings", "tap", "bpm", "sync_set", "strobe2_set",
+    "go", "back", "stop_cues", "master", "blackout", "hold", "submaster", "fx_globals", "palette", "show_settings", "color_fade", "group_create", "group_update", "group_delete", "tap", "bpm", "sync_set", "strobe2_set",
     "clear_all", "undo_clear", "wake",
 }
 
@@ -310,9 +310,20 @@ class App:
             if kind.startswith("g:"):  # Flash de un grupo
                 if kind[2:] not in {g["name"] for g in e.groups()}:
                     raise ValueError("Grupo desconocido")
+            elif kind.startswith("gc:"):  # Flash de un grupo propio
+                if kind[3:] not in {g["id"] for g in e.custom_groups()}:
+                    raise ValueError("Grupo desconocido")
             elif kind not in ("flash", "strobe", "strobe2", "humo"):
                 raise ValueError("Botón desconocido")
             e.set_hold(c["kind"], c["on"])
+        elif cmd == "color_fade":
+            e.set_color_fade(c["seconds"])
+        elif cmd == "group_create":
+            return e.create_group(c.get("ids") or [], c.get("name"))
+        elif cmd == "group_update":
+            e.update_group(c["id"], c.get("name"), c.get("ids"))
+        elif cmd == "group_delete":
+            e.delete_group(c["id"])
         elif cmd == "rig_rows":
             e.set_rows(c.get("order") or [])
         elif cmd == "row_add":

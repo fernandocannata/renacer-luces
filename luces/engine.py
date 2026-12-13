@@ -65,6 +65,8 @@ class Engine:
         self.look = {}
         self.fx = []
         self.fade = None
+        self.cfades = {}            # transiciones de color por equipo
+        self._color_fading = False
         self.master = 1.0
         self.blackout = False
         self.holds = set()          # 'flash', 'strobe', 'humo'
@@ -93,6 +95,7 @@ class Engine:
             show.setdefault("scenes", [])
             show.setdefault("cues", [])
             show.setdefault("positions", [])
+            show.setdefault("grupos_propios", [])   # grupos armados a mano con la selección (pueden repetir equipos)
             st = show.setdefault("settings", {})
             st.setdefault("fade", 1.0)
             st.setdefault("cue_loop", False)
@@ -102,6 +105,7 @@ class Engine:
             st.setdefault("mov_speed", 1.0)
             st.setdefault("mov_size", 1.0)
             st.setdefault("paleta", None)
+            st.setdefault("color_fade", 0.0)    # transición al cambiar de color (0 = de golpe, hasta 8 s)
             for k, v in STROBE2_DEFAULT.items():
                 st["strobe2"].setdefault(k, v)
             self.show = show
@@ -316,7 +320,22 @@ class Engine:
 
     # ----------------------------------------------------- fundidos ---
     def _materialize(self, now):
-        """Estado actual teniendo en cuenta un fundido en curso."""
+        """Estado actual teniendo en cuenta un fundido en curso y las transiciones de color."""
+        out = self._materialize_fade(now)
+        if self.cfades:
+            for fid in list(self.cfades):
+                cf = self.cfades[fid]
+                t = clamp((now - cf["start"]) / cf["dur"]) if cf["dur"] > 0 else 1.0
+                if t >= 1.0 or fid not in out:
+                    del self.cfades[fid]
+                    continue
+                t = t * t * (3 - 2 * t)
+                for k, a in cf["from"].items():
+                    if k in out[fid]:
+                        out[fid][k] = a + (out[fid][k] - a) * t
+        return out
+
+    def _materialize_fade(self, now):
         if not self.fade:
             return copy.deepcopy(self.look)
         f = self.fade
@@ -354,6 +373,9 @@ class Engine:
         self.look[fid][key] = value
         if self.fade and fid in self.fade["from"]:
             self.fade["from"][fid][key] = value
+        cf = self.cfades.get(fid)
+        if cf and key in cf["from"] and not self._color_fading:
+            del cf["from"][key]  # un cambio a mano (fader) es inmediato
 
     # ------------------------------------------------- programación ---
     def set_attrs(self, ids, attrs):
@@ -368,21 +390,85 @@ class Engine:
                         self._set(fid, k, int(v))
             self.changed()
 
-    def set_color(self, ids, rgbw):
+    def set_color(self, ids, rgbw, fade=None):
+        """Color fijo. Con transición (ajuste 'color_fade' o 'fade' en segundos) los LED
+        pasan del color que tienen al nuevo de a poco; la rueda de los cabezales cambia de golpe."""
         with self.lock:
+            dur = float(self.show["settings"].get("color_fade", 0) if fade is None else fade)
+            now = time.monotonic()
+            shown = self._materialize(now) if dur > 0 else None
             for fid in ids:
                 prof = self.profile_of(fid)
                 if not prof or fid not in self.look:
                     continue
                 tmp = dict(self.look[fid])
                 apply_color(prof, tmp, rgbw)
+                if dur > 0 and any(k in tmp for k in ("r", "g", "b", "w")):
+                    src = shown.get(fid, {})
+                    self.cfades[fid] = {"from": {k: float(src.get(k, tmp[k])) for k in ("r", "g", "b", "w") if k in tmp},
+                                        "start": now, "dur": dur}
+                self._color_fading = True
                 for k in ("r", "g", "b", "w", "cw"):
                     if k in tmp:
                         self._set(fid, k, tmp[k])
+                self._color_fading = False
                 # si estaba apagado, al elegir color lo prende
                 if self.look[fid].get("dim", 1) == 0:
                     self._set(fid, "dim", 1.0)
             self._drop_fx(ids, "color")
+            self.changed()
+
+    def set_color_fade(self, seconds):
+        with self.lock:
+            self.show["settings"]["color_fade"] = round(clamp(float(seconds), 0.0, 8.0), 2)
+            self.changed()
+
+    # --------------------------------------------- grupos propios (con la selección) ---
+    GROUP_COLORS = ["#ff9f1c", "#2ec4b6", "#e71d97", "#9b5de5", "#00bbf9", "#f15bb5", "#c5e063", "#ff6b6b"]
+
+    def custom_groups(self):
+        have = {f["id"] for f in self.show["fixtures"]}
+        return [dict(g, ids=[i for i in g["ids"] if i in have]) for g in self.show.get("grupos_propios", [])]
+
+    def create_group(self, ids, name=None):
+        with self.lock:
+            have = {f["id"] for f in self.show["fixtures"]}
+            ids = [i for i in ids if i in have]
+            if not ids:
+                raise ValueError("Elegí equipos para armar el grupo")
+            gs = self.show.setdefault("grupos_propios", [])
+            names = {g["name"] for g in gs}
+            if not name:
+                k = 1
+                while "Grupo %d" % k in names:
+                    k += 1
+                name = "Grupo %d" % k
+            gid = "gp" + uuid.uuid4().hex[:8]
+            gs.append({"id": gid, "name": str(name).strip()[:30],
+                       "color": self.GROUP_COLORS[len(gs) % len(self.GROUP_COLORS)], "ids": list(dict.fromkeys(ids))})
+            self.changed()
+            return gid
+
+    def update_group(self, gid, name=None, ids=None):
+        with self.lock:
+            g = next((x for x in self.show.get("grupos_propios", []) if x["id"] == gid), None)
+            if not g:
+                raise ValueError("Ese grupo ya no existe")
+            if name is not None and str(name).strip():
+                g["name"] = str(name).strip()[:30]
+            if ids is not None:
+                have = {f["id"] for f in self.show["fixtures"]}
+                ids = [i for i in ids if i in have]
+                if not ids:
+                    raise ValueError("El grupo tiene que tener al menos un equipo")
+                g["ids"] = list(dict.fromkeys(ids))
+            self.changed()
+
+    def delete_group(self, gid):
+        with self.lock:
+            self.show["grupos_propios"] = [g for g in self.show.get("grupos_propios", []) if g["id"] != gid]
+            self.show["settings"].get("submasters", {}).pop("c:" + gid, None)
+            self.holds.discard("gc:" + gid)
             self.changed()
 
     def set_wheel(self, ids, key, index):
@@ -1246,6 +1332,10 @@ class Engine:
             preview = {}
             soft_strobe_on = frac(now * 12.0) < 0.5
             subs = self.show["settings"].get("submasters", {})
+            cgs = {}   # equipo -> grupos propios a los que pertenece
+            for g in self.show.get("grupos_propios", []):
+                for i in g["ids"]:
+                    cgs.setdefault(i, []).append(g["id"])
             for f in self.show["fixtures"]:
                 prof = self.lib.get(f["profile"])
                 v = cur.get(f["id"])
@@ -1257,8 +1347,10 @@ class Engine:
                 grp = self.group_of(f["id"])
                 if light:
                     sub = subs.get(grp, 1.0)
+                    for gid in cgs.get(f["id"], ()):
+                        sub *= subs.get("c:" + gid, 1.0)
                     v["dim"] = v["dim"] * self.master * sub * (0.0 if self.blackout else 1.0)
-                if light and ("g:" + grp) in self.holds:  # Flash del grupo: a pleno con su color
+                if light and (("g:" + grp) in self.holds or any(("gc:" + g) in self.holds for g in cgs.get(f["id"], ()))):  # Flash del grupo: a pleno con su color
                     v["dim"] = 1.0 * (0.0 if self.blackout else 1.0)
                 if "flash" in self.holds and light:
                     v["dim"] = 1.0
@@ -1478,6 +1570,6 @@ class Engine:
                 "cue_auto": self.cue_next_at is not None,
                 "test": {str(k): v for k, v in self.test.items()},
                 "conflicts": self.conflicts(),
-                "rig": self.rig(), "movers": self.movers(), "movers_xy": self.movers_xy(), "groups": self.groups(), "can_undo_clear": self._undo is not None,
+                "rig": self.rig(), "movers": self.movers(), "movers_xy": self.movers_xy(), "groups": self.groups(), "grupos_propios": self.custom_groups(), "can_undo_clear": self._undo is not None,
                 "version": self.version,
             })

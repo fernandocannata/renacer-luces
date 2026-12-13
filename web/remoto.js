@@ -78,6 +78,8 @@ const lights = () => fixtures().filter((f) => typeOf(f.id) !== 'humo').map((f) =
 const ofType = (t) => fixtures().filter((f) => typeOf(f.id) === t).map((f) => f.id);
 const lightGroups = () => ((S && S.groups) || []).filter((g) => g.tipo !== 'humo' && g.ids.length);
 const groupIdsOf = (name) => (lightGroups().find((g) => g.name === name) || { ids: [] }).ids;
+const myGroups = () => ((S && S.grupos_propios) || []).filter((g) => g.ids.length);
+const keyIds = (k) => (k.startsWith('cg:') ? (myGroups().find((g) => g.id === k.slice(3)) || { ids: [] }).ids : groupIdsOf(k.slice(4)));
 const groupName = (id) => (lightGroups().find((g) => g.ids.includes(id)) || {}).name || TYPE_LABEL[typeOf(id)] || 'Equipo';
 let fdBank = (() => { try { return localStorage.getItem('fdBank') || 'grupos'; } catch (e) { return 'grupos'; } })();
 const movers = () => fixtures().filter((f) => capsOf(f.id).has('mover')).map((f) => f.id);
@@ -151,11 +153,16 @@ function buildStatic() {
   });
 
   // selección de equipos
-  for (const box of $$('[data-sel]')) box.addEventListener('click', (e) => {
+  for (const box of $$('[data-sel]')) box.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-mgnew]')) {   // grupo nuevo con lo elegido
+      const ids = groupIds(); if (!ids.length) return toast('Elegí al menos un equipo', true);
+      if (await api('group_create', { ids })) toast('Grupo creado');
+      return;
+    }
     const g = e.target.closest('[data-g]'), f = e.target.closest('[data-fid]');
     if (g) {
       const k = g.dataset.g, mov = box.dataset.sel === 'mov';
-      const ids = k === 'all' ? (mov ? movers() : lights()) : k === 'none' ? [] : groupIdsOf(k.slice(4));
+      const ids = k === 'all' ? (mov ? movers() : lights()) : k === 'none' ? [] : keyIds(k);
       if (mov) { for (const i of movers()) sel.delete(i); for (const i of ids) sel.add(i); }
       else sel = new Set(ids);
     } else if (f) {
@@ -171,6 +178,7 @@ function buildStatic() {
     fdBank = b.dataset.bank; try { localStorage.setItem('fdBank', fdBank); } catch (err) { /* nada */ }
     renderFaders();
   });
+  $('#cfade').addEventListener('click', (e) => { const b = e.target.closest('[data-cf]'); if (b) api('color_fade', { seconds: +b.dataset.cf }); });
   $('#palettes').addEventListener('click', (e) => { const b = e.target.closest('[data-pal]'); if (b) api('palette', { id: b.dataset.pal || null }); });
 
   // efectos
@@ -290,7 +298,7 @@ function renderSel() {
   for (const i of [...sel]) if (!have.has(i)) sel.delete(i);
   const grps = lightGroups();
   const looks = all.map((i) => [i, tileColor(i)]);
-  if (!changed('sel', [all, [...sel], looks, fixtures().map((f) => f.name), grps])) return;
+  if (!changed('sel', [all, [...sel], looks, fixtures().map((f) => f.name), grps, myGroups()])) return;
   let count = {};
   const tile = (i) => {
     const gname = groupName(i), n = (count[gname] = (count[gname] || 0) + 1), f = fx(i);
@@ -303,14 +311,15 @@ function renderSel() {
     const mov = box.dataset.sel === 'mov';
     const ids = mov ? movers() : all;
     const on = (k) => {
-      const g = k === 'all' ? ids : k === 'none' ? [] : groupIdsOf(k.slice(4));
+      const g = k === 'all' ? ids : k === 'none' ? [] : keyIds(k);
       const cur = ids.filter((i) => sel.has(i));
       return cur.length === g.length && g.every((i) => sel.has(i));
     };
     const groups = mov ? [['all', 'Todos los cabezales'], ['none', 'Ninguno']]
-      : [['all', 'Todos'], ...grps.map((g) => ['grp:' + g.name, g.name]), ['none', 'Ninguno']];
-    box.innerHTML = `<div class="chips">${groups.map(([k, l]) => `<button data-g="${k}" class="${on(k) ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
-      ${[...new Set(ids.map(groupName))].map((g) => `<div class="tiles">${ids.filter((i) => groupName(i) === g).map(tile).join('')}</div>`).join('')}`;
+      : [['all', 'Todos'], ...grps.map((g) => ['grp:' + g.name, g.name]), ...myGroups().map((g) => ['cg:' + g.id, g.name, g.color]), ['none', 'Ninguno']];
+    box.innerHTML = `<div class="chips">${groups.map(([k, l, c]) => `<button data-g="${k}" class="${on(k) ? 'on' : ''}" ${c ? `style="--gc:${esc(c)}"` : ''}>${c ? '<i class="gdot"></i>' : ''}${esc(l)}</button>`).join('')}
+        ${mov ? '' : `<button data-mgnew class="mgnew" ${sel.size ? '' : 'disabled'}>+ Grupo</button>`}</div>
+      ${[...new Set([...lightGroups().map((x) => x.name), ...ids.map(groupName)])].filter((g) => ids.some((i) => groupName(i) === g)).map((g) => `<div class="tiles">${ids.filter((i) => groupName(i) === g).map(tile).join('')}</div>`).join('')}`;
   }
 }
 // color actual de cada equipo para la rayita del botón
@@ -372,7 +381,13 @@ function renderMov() {
     : `Se aplica a ${k === n ? 'los ' + n + ' cabezales' : k === 1 ? '1 cabezal' : k + ' cabezales'}.`;
 }
 
+function renderCfade() {
+  const v = Number(S.settings.color_fade || 0);
+  if (!changed('cfade', v)) return;
+  $('#cfade').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => `<button class="${Math.abs(v - k) < 0.01 ? 'on' : ''}" data-cf="${k}">${k ? k + 's' : 'Golpe'}</button>`).join('');
+}
 function renderColor() {
+  renderCfade();
   const ids = groupIds();
   const wheel = ids.filter((i) => capsOf(i).has('cw') && !capsOf(i).has('rgb'));
   const rgb = ids.filter((i) => capsOf(i).has('rgb'));

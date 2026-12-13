@@ -213,3 +213,11 @@ svg .hz { stroke: rgba(242, 235, 223, .14); stroke-width: 1; stroke-dasharray: 3
 #fdSel .fxt b { font-size: 18px; }
 #fdSel .fxt small { display: none; }
 .palettes button.on { color: var(--text); }
+
+/* transición de color y grupos propios */
+.seg { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
+.seg button { padding: 11px 0; font-size: 13px; background: transparent; border-color: var(--line); }
+.seg button.on { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); }
+.chips .gdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--gc); margin-right: 6px; vertical-align: 0; }
+.chips .mgnew { border-style: dashed; }
+.chips .mgnew:disabled { opacity: .4; }
