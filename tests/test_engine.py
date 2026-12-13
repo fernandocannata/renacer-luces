@@ -122,6 +122,7 @@ def test_cambio_manual_durante_fundido_es_inmediato():
 
 def test_efectos():
     e = make()
+    e.set_attrs(PAR, {"dim": 1})
     fid = e.add_fx(PAR, "pulso")
     fx = e.fx[0]
     assert fx["ids"] == PAR and fx["beats"] == 8
@@ -280,3 +281,13 @@ def test_elegir_color_no_prende_un_equipo_apagado():
     e.set_color(["eq_par1"], [1, 0, 0, 0])
     f = e.tick()
     assert ch(f, 49) == 0 and ch(f, 50) == 255   # queda apagado, pero ya con el rojo puesto
+
+
+def test_poner_un_efecto_no_prende_un_equipo_apagado():
+    e = make()
+    e.set_attrs(PAR, {"dim": 0})
+    e.add_fx(PAR, "pulso")
+    t = time.monotonic()
+    assert all(ch(e.tick(t + k * 0.1), 49) == 0 for k in range(10))
+    e.set_attrs(PAR, {"dim": 1})   # al subirlo aparece con el efecto andando
+    assert max(ch(e.tick(t + 1 + k * 0.1), 49 + 8 * i) for k in range(10) for i in range(8)) > 0

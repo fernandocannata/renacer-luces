@@ -22,6 +22,7 @@ def make(refresco=False):
         prof["refresco"] = prof.get("refresco", False) and refresco
     e = Engine(lib, default_show())
     e.set_color(PAR, [0, 0, 1, 0])
+    e.set_attrs(PAR, {"dim": 1})
     return e
 
 

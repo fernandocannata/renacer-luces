@@ -823,10 +823,7 @@ class Engine:
             if pid and ftype in efectos.PALETTE_TYPES:
                 fx["colors"] = list({k: c for k, _, c in efectos.PALETTES}[pid])
             self.fx.append(fx)
-            if fam == "dim" or ftype.startswith("f_"):  # sobre equipos apagados no se vería
-                for fid in ids:
-                    if self.look[fid].get("dim", 0) == 0:
-                        self._set(fid, "dim", 1.0)
+            # poner un efecto no cambia la intensidad: si el equipo está apagado, sigue apagado
             self.changed()
             return fx["id"]
 
