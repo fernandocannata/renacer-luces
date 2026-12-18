@@ -773,3 +773,19 @@ body.blind-on .stage { outline: 2px solid rgba(122,162,255,.7); outline-offset: 
 
 .gridhead { grid-column: 1 / -1; margin: 10px 0 0; font: 600 14px var(--stage); color: var(--text); }
 .gridhead .hint { font: 400 12px var(--body); }
+
+/* equipos arriba del truss: parados sobre el caño, el haz baja por delante */
+.rig .fixrow.top { align-items: flex-end; margin-bottom: -2px; min-height: 0; }
+.rig .fixrow.top .tile .body { transform: scaleY(-1); }
+.rig .fixrow.top .tile .nm { order: -1; }
+.rig .fixrow.top .tile .beam { top: 70%; }
+.rig.with-top { margin-top: 8px; }
+.stage.editing .rig .fixrow.top { min-height: 54px; border-bottom: 1px dashed rgba(217,165,91,.25); }
+.stage.editing .rig .fixrow.top .dropme { padding: 14px 8px; }
+.rowbar { display: flex; margin-bottom: 6px; }
+.stage.editing .rowbar .tag { position: static; }
+.stage.editing .rig { margin-bottom: 56px; }
+.stage.editing { padding-top: 12px; }
+.rig .fixrow.top .tag-in { position: static; align-self: flex-end; margin-bottom: 4px; flex: none; }
+.rig .fixrow.top { position: relative; padding-left: 86px; }
+.rig .fixrow.top .tag-in { position: absolute; left: 6px; bottom: 6px; margin: 0; }

@@ -271,8 +271,9 @@ class Engine:
             self.show["settings"].get("submasters", {}).pop(name, None)
             self.changed()
 
-    def place_fixture(self, fid, row, before=None):
-        """Pasa un equipo a una fila (truss o piso) y lo deja antes de 'before' (o al final de la fila)."""
+    def place_fixture(self, fid, row, before=None, montaje=None):
+        """Pasa un equipo a una fila (truss o piso) y lo deja antes de 'before' (o al final de la fila).
+        montaje: "arriba" (parado arriba del truss) o "colgado" (abajo, lo de siempre)."""
         with self.lock:
             f = self.fixture(fid)
             if not f:
@@ -282,6 +283,10 @@ class Engine:
                 raise ValueError("No existe esa fila")
             self._save_rows(groups)  # que el orden de las filas no cambie al mover equipos
             f["grupo"] = row
+            if montaje == "arriba":
+                f["montaje"] = "arriba"
+            elif montaje is not None:
+                f.pop("montaje", None)
             lst = self.show["fixtures"]
             lst.remove(f)
             if before and before != fid and self.fixture(before):
@@ -1252,7 +1257,7 @@ class Engine:
             a += 1
         return None
 
-    def add_fixtures(self, profile_id, count=1, address=None, name=None, grupo=None):
+    def add_fixtures(self, profile_id, count=1, address=None, name=None, grupo=None, montaje=None):
         with self.lock:
             prof = self.lib.get(profile_id)
             if not prof:
@@ -1272,6 +1277,8 @@ class Engine:
                                               "invert_pan": False, "invert_tilt": False})
                 if grupo:
                     self.show["fixtures"][-1]["grupo"] = str(grupo).strip()[:40]
+                if montaje == "arriba":
+                    self.show["fixtures"][-1]["montaje"] = "arriba"
                 self.look[fid] = default_look(prof)
                 created.append(fid)
                 addr = addr + nch

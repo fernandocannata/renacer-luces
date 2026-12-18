@@ -60,7 +60,7 @@ from .fixtures import CHANNEL_ATTRS, PALETTE, Library
 from .storage import Storage, base_dir, default_show, safe_name
 
 APP_NAME = "Renacer LightShow"
-APP_VERSION = "3.0"
+APP_VERSION = "3.1"
 
 
 def _read_build():
@@ -341,7 +341,7 @@ class App:
         elif cmd == "row_remove":
             e.remove_row(c["name"])
         elif cmd == "place_fixture":
-            e.place_fixture(c["id"], c["row"], c.get("before"))
+            e.place_fixture(c["id"], c["row"], c.get("before"), c.get("montaje"))
         elif cmd == "submaster":
             e.set_submaster(c["group"], c["value"])
         elif cmd == "fx_globals":
@@ -382,7 +382,7 @@ class App:
                 e.changed()
         elif cmd == "add_fixtures":
             return e.add_fixtures(c["profile"], c.get("count", 1), c.get("address") or None, c.get("name") or None,
-                                  c.get("grupo") or None)
+                                  c.get("grupo") or None, c.get("montaje"))
         elif cmd == "update_fixture":
             e.update_fixture(c["id"], **{k: c[k] for k in ("name", "address", "invert_pan", "invert_tilt", "profile", "icono", "grupo") if k in c})
         elif cmd == "remove_fixture":

@@ -321,7 +321,7 @@ const gdots = (id) => { const gs = myGroups().filter((g) => g.ids.includes(id));
 let stageEdit = false, addRowOpen = null;   // modo "Editar escenario" y fila con el formulario de agregar abierto
 function rowsOf(lugar) { return (S.groups || []).filter((g) => g.lugar === lugar); }
 function renderTiles() {
-  const sig = [fixtures().map((f) => [f.id, f.name, f.profile, f.icono, f.address, PROF[f.profile]?.icono]), S.groups, stageEdit, addRowOpen, myGroups()];
+  const sig = [fixtures().map((f) => [f.id, f.name, f.profile, f.icono, f.address, f.montaje, PROF[f.profile]?.icono]), S.groups, stageEdit, addRowOpen, myGroups()];
   if (changed('tiles', sig)) {
     // cada grupo es una fila: colgada de un truss o apoyada en el piso (se editan con "Editar escenario")
     const tileHtml = (f, i) => {
@@ -348,18 +348,36 @@ function renderTiles() {
         <select data-addprof aria-label="Tipo de equipo">${profOpts(g)}</select>
         <label>Cant. <input type="number" min="1" max="16" value="1" data-addcount></label>
         <label>Dirección <input type="number" min="1" max="512" placeholder="auto" data-addaddr></label>
+        ${g.lugar === 'truss' ? '<label>Van <select data-addmount><option value="colgado">colgados</option><option value="arriba">arriba del truss</option></select></label>' : ''}
         <button class="primary" data-addgo="${esc(g.name)}">Agregar</button><button class="ghost" data-addcancel>Cancelar</button></div>` : '');
-    const fixrow = (g) => `<div class="fixrow" data-row="${esc(g.name)}">${g.ids.map(fx).filter(Boolean).map(tileHtml).join('')}
-        ${stageEdit && !g.ids.length ? '<span class="dropme">Arrastrá equipos acá o tocá “+ Equipos”</span>' : ''}</div>`;
+    // en un truss, cada equipo va colgado (abajo, lo de siempre) o parado arriba del caño
+    const up = (f) => f.montaje === 'arriba';
+    const fixrow = (g, mount, lead = '') => {
+      const all = g.ids.map(fx).filter(Boolean);
+      // cada lugar (arriba / colgados) se numera aparte: 1, 2, 3…
+      const list = all.filter((f) => (mount === 'arriba' ? up(f) : (g.lugar === 'piso' || !up(f)))).map((f, i) => [f, i]);
+      const empty = !list.length;
+      const hint = mount === 'arriba' ? 'Arrastrá acá los equipos que van arriba del truss'
+        : (!all.length ? 'Arrastrá equipos acá o tocá “+ Equipos”' : '');
+      return `<div class="fixrow ${mount === 'arriba' ? 'top' : ''}" data-row="${esc(g.name)}" data-mount="${mount}">${lead}
+        ${list.map(([f, i]) => tileHtml(f, i)).join('')}${stageEdit && empty && hint ? `<span class="dropme">${hint}</span>` : ''}</div>`;
+    };
+    const hasTop = (g) => g.ids.some((id) => up(fx(id) || {}));
     const truss = rowsOf('truss'), piso = rowsOf('piso');
     const any = (S.groups || []).length;
     $('#tileGroups').innerHTML = any || stageEdit ? `
       <div class="stage ${stageEdit ? 'editing' : ''}">
         <div class="haze"></div>
-        ${truss.map((g, i) => `<div class="rig" data-row="${esc(g.name)}"><div class="truss"><span class="tag">${ctl(g, truss, i)}</span></div>
-            ${fixrow(g)}${addForm(g)}</div>`).join('')}
+        ${truss.map((g, i) => {
+          const top = stageEdit || hasTop(g);
+          return `<div class="rig ${top ? 'with-top' : ''}" data-row="${esc(g.name)}">
+            ${stageEdit ? `<div class="rowbar"><span class="tag">${ctl(g, truss, i)}</span></div>` : ''}
+            ${top ? fixrow(g, 'arriba', stageEdit ? '' : `<span class="tag tag-in">${ctl(g, truss, i)}</span>`) : ''}
+            <div class="truss">${stageEdit || top ? '' : `<span class="tag">${ctl(g, truss, i)}</span>`}</div>
+            ${fixrow(g, 'colgado')}${addForm(g)}</div>`;
+        }).join('')}
         <div class="apron">${piso.map((g, i) => `<div class="rig floor-rig" data-row="${esc(g.name)}"><span class="tag ftag">${ctl(g, piso, i)}</span>
-            ${fixrow(g)}${addForm(g)}</div>`).join('')}</div>
+            ${fixrow(g, 'colgado')}${addForm(g)}</div>`).join('')}</div>
       </div>
       ${stageEdit ? `<div class="stagebar"><button data-newrow="truss">+ Truss</button><button data-newrow="piso">+ Lugar en el piso</button>
         <span class="hint">Arrastrá los equipos para pasarlos de fila o cambiarles el orden.</span><button class="primary" data-stagedone>Listo</button></div>` : ''}`
@@ -1061,7 +1079,8 @@ function buildStatic() {
     if (go) {
       const box = go.closest('.rowadd');
       const res = await api('add_fixtures', { profile: box.querySelector('[data-addprof]').value, count: +box.querySelector('[data-addcount]').value || 1,
-        address: +box.querySelector('[data-addaddr]').value || null, grupo: go.dataset.addgo });
+        address: +box.querySelector('[data-addaddr]').value || null, grupo: go.dataset.addgo,
+        montaje: box.querySelector('[data-addmount]')?.value || null });
       if (res) { addRowOpen = null; toast(`${res.length} equipo${res.length > 1 ? 's' : ''} agregado${res.length > 1 ? 's' : ''} a ${go.dataset.addgo}`); }
       return;
     }
@@ -1107,10 +1126,10 @@ function buildStatic() {
   const clearDrop = () => $$('#tileGroups .drop-before, #tileGroups .drop-end').forEach((x) => x.classList.remove('drop-before', 'drop-end'));
   const dropTarget = (e) => {
     const rig = e.target.closest('.rig[data-row]'); if (!rig) return null;
-    const row = rig.querySelector('.fixrow');
+    const row = e.target.closest('.fixrow') || rig.querySelector('.fixrow:not(.top)');
     const tiles = [...row.querySelectorAll('.tile')].filter((t) => t.dataset.id !== dragId);
     const before = tiles.find((t) => { const r = t.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
-    return { row, name: rig.dataset.row, before };
+    return { row, name: rig.dataset.row, before, mount: row.dataset.mount || 'colgado' };
   };
   $('#tileGroups').addEventListener('dragstart', (e) => {
     const t = e.target.closest('.tile'); if (!t || !stageEdit) return;
@@ -1129,7 +1148,7 @@ function buildStatic() {
     if (!dragId) return;
     const d = dropTarget(e); clearDrop(); if (!d) return;
     e.preventDefault();
-    api('place_fixture', { id: dragId, row: d.name, before: d.before ? d.before.dataset.id : null });
+    api('place_fixture', { id: dragId, row: d.name, before: d.before ? d.before.dataset.id : null, montaje: d.mount });
     dragId = null;
   });
 

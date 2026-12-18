@@ -248,3 +248,18 @@ def test_transicion_no_se_nota_al_subir_el_fader():
     e.set_attrs(PAR, {"dim": 0.6})  # el fader de intensidad es inmediato y ya en rojo
     fr = e.tick(time.monotonic() + 0.05)
     assert fr[48] == 153 and fr[49] == 255 and fr[51] == 0
+
+
+def test_equipos_arriba_del_truss():
+    e = make()
+    ids = CAB + PAR
+    row = e.group_of(CAB[0])
+    e.place_fixture(ids[-1], row, montaje="arriba")
+    f = e.fixture(ids[-1])
+    assert f["montaje"] == "arriba" and e.group_of(f["id"]) == row
+    e.place_fixture(ids[-1], row, montaje="colgado")
+    assert "montaje" not in e.fixture(ids[-1])
+    e.place_fixture(ids[-1], row, montaje="arriba")
+    e.place_fixture(ids[-1], row)  # sin montaje: lo deja como estaba
+    assert e.fixture(ids[-1])["montaje"] == "arriba"
+    assert ids[-1] in next(g["ids"] for g in e.groups() if g["name"] == row)
