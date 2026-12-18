@@ -38,7 +38,8 @@ SPEED_RANGE = (0.25, 4.0)   # velocidad de efectos y movimientos: x0,25 a x4
 SIZE_MAX = 1.5              # tamaño de movimientos: hasta 150 %
 
 RIG_DEFAULT = {"front": {}, "span_x": 60.0, "span_y": 35.0, "flip_x": False, "flip_y": False,
-               "reverse_order": False, "calibrated": False}
+               "reverse_order": False, "calibrated": False, "lim_x": 80.0}
+LIM_X_RANGE = (20.0, 120.0)   # tope a los costados (grados desde el frente), para no apuntar a la pared
 
 
 def new_id(prefix):
@@ -490,6 +491,8 @@ class Engine:
                     self._set(fid, key, int(index))
             if key == "cw":
                 self._drop_fx(ids, "color")
+            elif key in ("gobo", "prism"):
+                self._drop_fx(ids, "haz")   # elegir un gobo o el prisma a mano frena el efecto de gobos
             self.changed()
 
     def set_position(self, ids, pan, tilt):
@@ -624,6 +627,9 @@ class Engine:
         r = self.rig()
         fp, ft = self._front_pt(fid)
         pdeg, tdeg = self._degrees(fid)
+        lim = r.get("lim_x", RIG_DEFAULT["lim_x"])
+        if lim:  # nunca más que el tope hacia los costados (trípode contra la pared)
+            x = frontal.soft_limit(x, float(lim) / float(r["span_x"]))
         return (self._axis(fp, x, float(r["span_x"]), pdeg, r.get("flip_x")),
                 self._axis(ft, y, float(r["span_y"]), tdeg, r.get("flip_y")))
 
@@ -734,6 +740,8 @@ class Engine:
             for k in ("flip_x", "flip_y", "reverse_order"):
                 if k in kw:
                     r[k] = bool(kw[k])
+            if "lim_x" in kw:
+                r["lim_x"] = None if kw["lim_x"] in (None, 0, "") else clamp(float(kw["lim_x"]), *LIM_X_RANGE)
             self.changed()
 
     # ------------------------------------------------------------ clear ---
@@ -792,6 +800,8 @@ class Engine:
             ids = self._ordered(ids)
             if fam == "pos":
                 ids = [i for i in ids if "pan" in self.look.get(i, {}) or "tilt" in self.look.get(i, {})]
+            elif fam == "haz":
+                ids = [i for i in ids if {"gobo", "prism"} & set(self.look.get(i, {}))]
             elif fam == "color":
                 need = efectos.TYPES.get(ftype, ("", "", "color"))[2]
                 keys = {"r"} if need == "rgb" else {"r", "cw", "w"}
@@ -905,6 +915,17 @@ class Engine:
                     dx, dy = frontal.fx_xy(fx, self.mover_u(fid), k, len(fids), ph, fx["id"] + fid)
                     pan, tilt = self.xy_to_pt(fid, bx + dx, by + dy)
                     cur[fid]["pan"], cur[fid]["tilt"] = pan, tilt
+                continue
+            if efectos.TYPES.get(t, ("",))[0] == "haz":   # gobos / prisma de los cabezales
+                hids = [i for i in fx["ids"] if i in cur]
+                for k, fid in enumerate(hids):
+                    prof = self.profile_of(fid)
+                    order = (len(hids) - 1 - k) if fx.get("reverse") else k
+                    res = efectos.haz_eval(fx, order, len(hids), ph, len(prof.get("gobo") or []), len(prof.get("prism") or []))
+                    v = cur[fid]
+                    for key, val in res.items():
+                        if key in v or (key == "prot" and "prism" in v):
+                            v[key] = val
                 continue
             if t in efectos.TYPES:
                 for k, fid in enumerate(fx["ids"]):

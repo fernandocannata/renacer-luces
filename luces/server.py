@@ -60,7 +60,7 @@ from .fixtures import CHANNEL_ATTRS, PALETTE, Library
 from .storage import Storage, base_dir, default_show, safe_name
 
 APP_NAME = "Renacer LightShow"
-APP_VERSION = "2.9"
+APP_VERSION = "3.0"
 
 
 def _read_build():
@@ -250,7 +250,7 @@ class App:
         elif cmd == "front_save":
             return e.save_front(ids)
         elif cmd == "rig_set":
-            e.set_rig(**{k: c[k] for k in ("span_x", "span_y", "flip_x", "flip_y", "reverse_order") if k in c})
+            e.set_rig(**{k: c[k] for k in ("span_x", "span_y", "flip_x", "flip_y", "reverse_order", "lim_x") if k in c})
         elif cmd == "nudge":
             e.nudge(ids, c.get("pan", 0), c.get("tilt", 0))
         elif cmd == "wake":

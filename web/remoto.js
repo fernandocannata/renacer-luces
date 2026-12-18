@@ -88,7 +88,8 @@ const groupIds = () => lights().filter((i) => sel.has(i));
 const moverIds = () => movers().filter((i) => sel.has(i));
 function avail(ids) {
   const every = (fn) => ids.length > 0 && ids.every((i) => fn(capsOf(i)));
-  return { dim: every((c) => c.has('dim')), color: every((c) => c.has('rgb') || c.has('cw')), rgb: every((c) => c.has('rgb')) };
+  return { dim: every((c) => c.has('dim')), color: every((c) => c.has('rgb') || c.has('cw')), rgb: every((c) => c.has('rgb')),
+    gobo: every((c) => c.has('gobo')), prism: every((c) => c.has('prism')) };
 }
 const slotBg = (s) => (s.hex2 ? `linear-gradient(90deg, ${s.hex} 50%, ${s.hex2} 50%)` : (s.hex || '#fff'));
 const rgbwHex = ([r, g, b, w]) => '#' + [r, g, b].map((v) => Math.round(Math.min(1, v + w) * 255).toString(16).padStart(2, '0')).join('');
@@ -115,7 +116,9 @@ function layoutSvg(points) {
 
 /* ------------------------------------------------------------ armado */
 function buildStatic() {
-  $('#moves').innerHTML = INIT.frontal.presets.map((p, i) => `<button data-move="${i}">${pathSvg(p.paths)}<span>${esc(p.name)}</span></button>`).join('');
+  const mv = (p, i) => `<button data-move="${i}">${pathSvg(p.paths)}<span>${esc(p.duo ? p.name.replace(/^Dúo · /, '') : p.name)}</span></button>`;
+  $('#moves').innerHTML = INIT.frontal.presets.map((p, i) => (p.duo ? '' : mv(p, i))).join('')
+    + '<h3 class="gridhead">Dúo · para 2 cabezales</h3>' + INIT.frontal.presets.map((p, i) => (p.duo ? mv(p, i) : '')).join('');
   $('#layouts').innerHTML = INIT.frontal.layouts.map((l) => `<button data-layout="${l.id}">${layoutSvg(l.points)}<span>${esc(l.name)}</span></button>`).join('');
 
   for (const b of $$('.tabs button')) b.onclick = () => {
@@ -185,7 +188,7 @@ function buildStatic() {
   $('#palettes').addEventListener('click', (e) => { const b = e.target.closest('[data-pal]'); if (b) api('palette', { id: b.dataset.pal || null }); });
 
   // efectos
-  for (const box of [$('#fxDim'), $('#fxCol')]) box.addEventListener('click', async (e) => {
+  for (const box of [$('#fxDim'), $('#fxCol'), $('#fxHaz')]) box.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-fxp]'); if (!b) return;
     const p = INIT.efectos.find((x) => x.id === b.dataset.fxp);
     const ids = groupIds();
@@ -356,12 +359,12 @@ function renderScenes() {
 function renderFx() {
   const ids = groupIds(), av = avail(ids);
   if (changed('fxp', [av, ids.length])) {
-    const ok = (need) => (need === 'dim' ? av.dim : need === 'rgb' ? av.rgb : av.color);
+    const ok = (need) => (need === 'dim' ? av.dim : need === 'rgb' ? av.rgb : need === 'gobo' ? av.gobo : need === 'prism' ? av.prism : av.color);
     const btns = (fam) => INIT.efectos.filter((p) => p.family === fam && ok(p.needs)).map((p) => `<button data-fxp="${p.id}">${gridSvg(p.grid)}<span>${esc(p.name)}</span></button>`).join('');
-    const d = btns('dim'), c = btns('color');
-    $('#fxDim').innerHTML = d; $('#fxCol').innerHTML = c;
-    $('#fxDimT').style.display = d ? '' : 'none'; $('#fxColT').style.display = c ? '' : 'none';
-    $('#fxNone').textContent = !ids.length ? 'Elegí arriba los equipos.' : d || c ? '' : 'Estos equipos no tienen efectos en común.';
+    const d = btns('dim'), c = btns('color'), h = btns('haz');
+    $('#fxDim').innerHTML = d; $('#fxCol').innerHTML = c; $('#fxHaz').innerHTML = h;
+    $('#fxDimT').style.display = d ? '' : 'none'; $('#fxColT').style.display = c ? '' : 'none'; $('#fxHazT').style.display = h ? '' : 'none';
+    $('#fxNone').textContent = !ids.length ? 'Elegí arriba los equipos.' : d || c || h ? '' : 'Estos equipos no tienen efectos en común.';
   }
   const act = (list, empty) => list.length ? list.map((f) => {
     const n = f.ids.length;

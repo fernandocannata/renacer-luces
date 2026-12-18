@@ -233,3 +233,4 @@ svg .hz { stroke: rgba(242, 235, 223, .14); stroke-width: 1; stroke-dasharray: 3
 .blindbar button { flex: 1; padding: 12px; }
 #blindGo { background: #7aa2ff; color: #0a1330; }
 body:has(#blindBar:not([hidden])) .fdbank { height: max(300px, calc(100vh - 480px)); }
+.gridhead { grid-column: 1 / -1; margin: 12px 0 2px; font: 600 15px var(--stage); }

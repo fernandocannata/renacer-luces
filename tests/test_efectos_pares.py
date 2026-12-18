@@ -35,7 +35,7 @@ def run(e, secs=4.0, step=0.05):
     return [e.tick(t + k * step) for k in range(int(secs / step))]
 
 
-@pytest.mark.parametrize("preset", efectos.catalog(), ids=lambda p: p["id"])
+@pytest.mark.parametrize("preset", [p for p in efectos.catalog() if p["family"] != "haz"], ids=lambda p: p["id"])
 def test_cada_efecto_anda_en_los_pares(preset):
     e = make()
     e.add_fx(PAR, preset["type"], dict(preset["params"]))
@@ -94,7 +94,7 @@ def test_catalogo_con_vista_previa():
     assert len(cat) >= 12
     for p in cat:
         assert len(p["grid"]) == 12 and len(p["grid"][0]) == 8
-        assert p["needs"] in ("dim", "color", "rgb")
+        assert p["needs"] in ("dim", "color", "rgb", "gobo", "prism")
 
 
 def test_refresco_de_canales_opcional():

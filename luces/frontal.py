@@ -126,6 +126,20 @@ PRESETS = [
     ("canon", "Barrido vertical en canon", "canon", {"size": 0.9, "beats": 8, "spread": 0.5}),
     # solo horizontal: se abren hacia los costados y se cierran (se combina con el de arriba)
     ("abre_cierra", "Abrir y cerrar", "abanico", {"size": 0.9, "beats": 8}),
+    # DÚO: pensados para 2 cabezales en un trípode contra la pared. Abarcan todo el frente y
+    # llegan hasta el "tope a los costados" (se regula en Movimientos), nunca hacia la pared.
+    ("duo_circulos", "Dúo · Círculos en espejo", "circulo", {"size": 0.5, "apertura": 0.6, "mirror": True, "beats": 8}),
+    ("duo_circulo_grande", "Dúo · Círculo grande", "circulo", {"size": 0.95, "spread": 1.0, "altura": -0.1, "beats": 16}),
+    ("duo_ocho", "Dúo · Ocho grande", "ocho", {"size": 1.25, "spread": 1.0, "altura": -0.1, "beats": 16}),
+    ("duo_ocho_espejo", "Dúo · Ocho en espejo", "ocho", {"size": 1.0, "mirror": True, "beats": 8}),
+    ("duo_infinito", "Dúo · Infinito al público", "ocho", {"size": 1.1, "mirror": True, "altura": -0.45, "beats": 8}),
+    ("duo_ambiente", "Dúo · Paneo de ambientación", "recorrido", {"size": 1.35, "mirror": True, "altura": 0.05, "beats": 32}),
+    ("duo_ambiente_cruce", "Dúo · Paneo cruzado lento", "recorrido", {"size": 1.35, "spread": 1.0, "beats": 32}),
+    ("duo_fiesta", "Dúo · Paneo de fiesta", "pendulo", {"size": 1.35, "mirror": True, "altura": -0.1, "beats": 4}),
+    ("duo_cruce", "Dúo · Cruce al frente", "barrido", {"size": 1.3, "spread": 1.0, "beats": 4}),
+    ("duo_olas", "Dúo · Sube y baja alternado", "vertical", {"size": 0.8, "spread": 1.0, "apertura": 0.5, "beats": 4}),
+    ("duo_zigzag", "Dúo · Zigzag de fiesta", "zigzag", {"size": 1.3, "mirror": True, "beats": 8}),
+    ("duo_busqueda", "Dúo · Búsqueda por la sala", "aleatorio", {"size": 1.2, "beats": 2}),
 ]
 
 # Posiciones fijas: función del lugar en la barra (u) -> (x, y)
@@ -151,6 +165,19 @@ def draw_point(u, x, y):
     return [round(0.88 * u + 2.0 * x, 3), y]
 
 
+def soft_limit(x, lim):
+    """Tope suave: hasta el 80 % del tope no toca nada; después frena de a poco y
+    nunca pasa el tope (así un círculo o un paneo no se "pegan" contra el borde)."""
+    if lim is None or lim <= 0:
+        return x
+    knee = 0.8 * lim
+    a = abs(x)
+    if a <= knee:
+        return x
+    room = lim - knee
+    return math.copysign(knee + room * math.tanh((a - knee) / room), x)
+
+
 def fx_xy(fx, u, k, n, phase, seed):
     """Posición (x, y) de un cabezal dentro de un movimiento frontal."""
     kind = fx["type"][2:]
@@ -162,7 +189,7 @@ def fx_xy(fx, u, k, n, phase, seed):
     size = float(fx.get("size", 0.5))
     x = float(fx.get("apertura", 0.0)) * u + size * dx
     y = float(fx.get("altura", 0.0)) + float(fx.get("escalon", 0.0)) * u + size * dy
-    return max(-1.3, min(1.3, x)), max(-1.3, min(1.3, y))
+    return max(-1.4, min(1.4, x)), max(-1.3, min(1.3, y))
 
 
 def preview_paths(kind, params, n=4, samples=72):
@@ -181,7 +208,9 @@ def preview_paths(kind, params, n=4, samples=72):
 def catalog():
     return {
         "presets": [{"id": pid, "name": name, "type": "f_" + kind, "params": dict(DEFAULTS, **prm),
-                     "paths": preview_paths(kind, prm)} for pid, name, kind, prm in PRESETS],
+                     "duo": pid.startswith("duo_"),
+                     "paths": preview_paths(kind, prm, n=2 if pid.startswith("duo_") else 4)}
+                    for pid, name, kind, prm in PRESETS],
         "layouts": [{"id": lid, "name": name,
                      "points": [draw_point(head_u(k, 4), *fn(head_u(k, 4))) for k in range(4)]}
                     for lid, name, fn in LAYOUTS],

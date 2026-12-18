@@ -279,3 +279,64 @@ def test_frente_pegado_al_tope_de_pan_igual_abre():
     # al frente queda en la misma dirección que se calibró (una vuelta más allá)
     e.front_layout([CAB[1]], "frente", fade=0)
     assert abs(((e.look[CAB[1]]["pan"] - 0.01) * 540) % 360) < 1e-6
+
+
+def test_tope_a_los_costados_nunca_lo_pasa():
+    e = make()
+    e.set_rig(lim_x=70)
+    span = e.rig()["span_x"]
+    for x in (0.5, 1.0, 1.4, 3.0):
+        pan, _ = e.xy_to_pt(CAB[0], x, 0)
+        fp = e._front_pt(CAB[0])[0]
+        deg = abs(pan - fp) * e._degrees(CAB[0])[0]
+        assert deg <= 70.01
+        if x * span < 0.8 * 70:
+            assert abs(deg - x * span) < 0.01   # lejos del tope, no toca nada
+
+
+def test_movimientos_duo_con_dos_cabezales_abarcan_el_frente_sin_pasar_el_tope():
+    from luces import frontal as fr
+    e = make()
+    for f in CAB[2:]:
+        e.remove_fixture(f)        # solo 2 cabezales
+    e.set_rig(lim_x=75)
+    duo = [p for p in fr.PRESETS if p[0].startswith("duo_")]
+    assert len(duo) >= 8
+    for pid, name, kind, prm in duo:
+        e.fx = []
+        e.front_layout(CAB[:2], "frente", fade=0)
+        fid = e.add_fx(CAB[:2], "f_" + kind, dict(prm))
+        degs = []
+        for k in range(64):
+            e.fx_phase[fid] = k / 64
+            cur = {f: dict(e.look[f]) for f in CAB[:2]}
+            e._apply_fx(cur, 0.0)
+            for f in CAB[:2]:
+                degs.append((cur[f]["pan"] - e._front_pt(f)[0]) * e._degrees(f)[0])
+        assert max(abs(d) for d in degs) <= 75.01, name
+        if pid not in ("duo_circulos", "duo_olas", "duo_busqueda"):
+            assert max(degs) > 45 and min(degs) < -45, name   # abarcan los dos costados del frente
+
+
+def test_gobos_y_prisma_al_beat():
+    from luces import efectos
+    e = make()
+    fid = e.add_fx(CAB[:2], "gobos_beat", {"beats": 8, "spread": 1.0})
+    seen = set()
+    for b in range(8):
+        e.fx_phase[fid] = b / 8 + 0.01
+        cur = {f: dict(e.look[f]) for f in CAB[:2]}
+        e._apply_fx(cur, 0.0)
+        g = (cur[CAB[0]]["gobo"], cur[CAB[1]]["gobo"])
+        assert g[0] != g[1] and 0 not in g     # alternados y nunca "abierto"
+        seen.add(g[0])
+    assert len(seen) >= 5
+    e.fx = []
+    fid = e.add_fx(CAB[:2], "prisma_beat", {"beats": 2, "size": 0.5})
+    states = []
+    for ph in (0.1, 0.6):
+        e.fx_phase[fid] = ph
+        cur = {f: dict(e.look[f]) for f in CAB[:2]}
+        e._apply_fx(cur, 0.0)
+        states.append(cur[CAB[0]]["prism"])
+    assert states == [1, 0]

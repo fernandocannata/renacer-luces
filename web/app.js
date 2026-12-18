@@ -505,17 +505,19 @@ function renderTabs(ids, av) {
   $('#selKind').style.display = kinds.length ? '' : 'none';
 }
 function renderFxPresets(ids, av) {
-  const okFor = (need) => !ids.length || (need === 'dim' ? av.dim : need === 'rgb' ? av.rgb : av.color);
-  if (!changed('fxPresets', [ids.length, av.dim, av.color, av.rgb])) return;
+  const okFor = (need) => !ids.length || (need === 'dim' ? av.dim : need === 'rgb' ? av.rgb
+    : need === 'gobo' || need === 'prism' ? av.haz.includes(need) : av.color);
+  if (!changed('fxPresets', [ids.length, av.dim, av.color, av.rgb, av.haz])) return;
   const grid = (rows) => `<svg viewBox="0 0 80 48" preserveAspectRatio="none" aria-hidden="true">${rows.map((row, r) =>
     row.map(([c, d], k) => `<rect x="${k * 10 + 0.6}" y="${r * 4 + 0.4}" width="8.8" height="3.2" rx="1" fill="${c}" opacity="${(0.07 + 0.93 * d).toFixed(2)}"/>`).join('')).join('')}</svg>`;
   const btns = (fam) => INIT.efectos.filter((p) => p.family === fam && okFor(p.needs))
     .map((p) => `<button data-fxpreset="${p.id}">${grid(p.grid)}<span>${esc(p.name)}</span></button>`).join('');
-  const dimB = btns('dim'), colB = btns('color');
-  $('#fxDim').innerHTML = dimB; $('#fxCol').innerHTML = colB;
+  const dimB = btns('dim'), colB = btns('color'), hazB = btns('haz');
+  $('#fxDim').innerHTML = dimB; $('#fxCol').innerHTML = colB; $('#fxHaz').innerHTML = hazB;
   $('#fxDimTitle').style.display = dimB ? '' : 'none';
   $('#fxColTitle').style.display = colB ? '' : 'none';
-  $('#fxNone').textContent = dimB || colB ? '' : 'Lo que elegiste no tiene efectos en común.';
+  $('#fxHazTitle').style.display = hazB ? '' : 'none';
+  $('#fxNone').textContent = dimB || colB || hazB ? '' : 'Lo que elegiste no tiene efectos en común.';
 }
 
 function renderProgrammer() {
@@ -655,7 +657,10 @@ function buildMovStatic() {
       ${paths.map((pts, i) => `<polyline points="${pts.map((q) => P(q).join(',')).join(' ')}" stroke="${HEAD_COLORS[i % HEAD_COLORS.length]}"/>`).join('')}
       ${paths.map((pts, i) => { const [x, y] = P(pts[snap]); return `<circle cx="${x}" cy="${y}" r="5" fill="${HEAD_COLORS[i % HEAD_COLORS.length]}"/>`; }).join('')}</svg>`;
   };
-  $('#movPresets').innerHTML = cat.presets.map((p, i) => `<button data-mpreset="${i}">${svgPaths(p.paths)}<span>${esc(p.name)}</span></button>`).join('');
+  const mbtn = (p, i) => `<button data-mpreset="${i}">${svgPaths(p.paths)}<span>${esc(p.duo ? p.name.replace(/^Dúo · /, '') : p.name)}</span></button>`;
+  $('#movPresets').innerHTML = cat.presets.map((p, i) => (p.duo ? '' : mbtn(p, i))).join('')
+    + `<h4 class="gridhead">Dúo · para 2 cabezales <span class="hint">(abarcan todo el frente hasta el tope a los costados)</span></h4>`
+    + cat.presets.map((p, i) => (p.duo ? mbtn(p, i) : '')).join('');
   $('#layouts').innerHTML = cat.layouts.map((l) => `<button data-layout="${l.id}"><svg viewBox="0 0 100 60" aria-hidden="true"><line x1="4" y1="30" x2="96" y2="30" class="hz"/>
     ${l.points.map(([x, y], k) => `<line x1="${20 + k * 20}" y1="58" x2="${sx(x)}" y2="${(30 - Math.max(-1.35, Math.min(1.35, y)) / 1.35 * 26).toFixed(1)}" stroke="${HEAD_COLORS[k]}" class="ray"/>`).join('')}
     </svg><span>${esc(l.name)}</span></button>`).join('');
@@ -673,6 +678,8 @@ function renderMov() {
   $('#movHeightVal').textContent = hy == null ? '—' : (hy > 0.005 ? '+' : '') + Math.round(hy * 100) + '%';
   setVal($('#flipX'), r.flip_x); setVal($('#flipY'), r.flip_y); setVal($('#revOrder'), r.reverse_order);
   setVal($('#spanX'), r.span_x); setVal($('#spanY'), r.span_y);
+  if (document.activeElement !== $('#limX')) $('#limX').value = r.lim_x || 110;
+  $('#limXVal').textContent = r.lim_x ? Math.round(r.lim_x) + '°' : 'sin tope';
   $('#spanXVal').textContent = Math.round(r.span_x) + '°';
   $('#spanYVal').textContent = Math.round(r.span_y) + '°';
   const done = movers.filter((i) => r.front && r.front[i]).length;
@@ -1334,6 +1341,7 @@ function buildStatic() {
   $('#flipX').onchange = (e) => api('rig_set', { flip_x: e.target.checked });
   $('#flipY').onchange = (e) => api('rig_set', { flip_y: e.target.checked });
   $('#revOrder').onchange = (e) => api('rig_set', { reverse_order: e.target.checked });
+  $('#limX').oninput = (e) => { const v = +e.target.value; $('#limXVal').textContent = v >= 110 ? 'sin tope' : v + '°'; sendLatest('limX', 'rig_set', { lim_x: v >= 110 ? 0 : v }); };
   $('#spanX').oninput = (e) => { $('#spanXVal').textContent = e.target.value + '°'; sendLatest('spanX', 'rig_set', { span_x: +e.target.value }); };
   $('#spanY').oninput = (e) => { $('#spanYVal').textContent = e.target.value + '°'; sendLatest('spanY', 'rig_set', { span_y: +e.target.value }); };
 

@@ -40,7 +40,31 @@ TYPES = {
     "subida": ("dim", "Subida", "dim"),
     "color_beat": ("color", "Color al beat", "color"),
     "chispas_color": ("color", "Chispas de color", "rgb"),
+    # gobos y prisma de los cabezales (familia "haz")
+    "gobos_beat": ("haz", "Gobos al beat", "gobo"),
+    "prisma_beat": ("haz", "Prisma al beat", "prism"),
+    "gobo_prisma": ("haz", "Gobos y prisma", "gobo"),
 }
+
+
+def haz_eval(fx, order, n, ph, n_gobos, n_prisms):
+    """Gobo/prisma de un cabezal en este momento: dict con gobo (índice), prism (índice)
+    y prot (rotación). spread >= 0.5: los cabezales alternan (uno distinto del otro)."""
+    t = fx["type"]
+    beats = max(float(fx.get("beats", 4)), 1.0)
+    b = math.floor(ph * beats + 1e-9)
+    alt = float(fx.get("spread", 0.0)) >= 0.5
+    out = {}
+    gobos = list(range(1, n_gobos)) or [0]        # sin el "Abierto"
+    if t in ("gobos_beat", "gobo_prisma"):
+        step = b if t == "gobos_beat" else b // 2
+        off = (order * max(1, len(gobos) // 2)) if alt else 0
+        out["gobo"] = gobos[(step + off) % len(gobos)]
+    if t in ("prisma_beat", "gobo_prisma") and n_prisms > 1:
+        on = (b + (order if alt else 0)) % 2 == 0
+        out["prism"] = 1 if on else 0
+        out["prot"] = float(fx.get("size", 0.5)) if on else 0.0
+    return out
 
 # efectos que se apagan solos al terminar (la subida termina en un fogonazo)
 ONCE = {"subida"}
@@ -244,6 +268,12 @@ PRESETS = [
                                                                   "colors": ["#ff2020", "#2a46ff", "#22e04a", "#ff2ae6"]}),
     ("chispas_color", "Chispas de color", "chispas_color", {"beats": 4, "size": 0.5,
                                                             "colors": ["#ff2020", "#2a46ff", "#22e04a", "#ffd60a", "#ff2ae6"]}),
+    # gobos y prisma (cabezales)
+    ("gobos_beat", "Gobos al beat", "gobos_beat", {"beats": 8, "spread": 0.0}),
+    ("gobos_alt", "Gobos alternados", "gobos_beat", {"beats": 8, "spread": 1.0}),
+    ("prisma_beat", "Prisma al beat", "prisma_beat", {"beats": 2, "size": 0.5, "spread": 0.0}),
+    ("prisma_alt", "Prisma alternado", "prisma_beat", {"beats": 2, "size": 0.5, "spread": 1.0}),
+    ("gobo_prisma", "Gobos y prisma de fiesta", "gobo_prisma", {"beats": 8, "size": 0.6, "spread": 1.0}),
 ]
 
 PREVIEW_BASE = (1.0, 0.82, 0.55)  # color de fondo para dibujar efectos de intensidad
@@ -262,6 +292,11 @@ def preview_grid(ftype, params, n=8, steps=12):
         ph = s / steps
         row = []
         for k in range(n):
+            if TYPES.get(ftype, ("",))[0] == "haz":   # dibujito: cada gobo con un tono, prisma = brillante
+                h = haz_eval(fx, k % 2, 2, ph, 8, 2)
+                g = h.get("gobo", 0)
+                row.append(["#%02x%02x%02x" % (120 + g * 18, 160 + g * 10, 255), 1.0 if h.get("prism", 1) else 0.35])
+                continue
             d, rgb = fx_eval(fx, k, n, ph, "vista")
             row.append([rgb_to_hex(*(rgb or PREVIEW_BASE)), round(1.0 if d is None else d, 2)])
         rows.append(row)

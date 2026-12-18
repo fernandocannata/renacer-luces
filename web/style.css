@@ -770,3 +770,6 @@ body.blind-on .stage { outline: 2px solid rgba(122,162,255,.7); outline-offset: 
   #holds button { padding: 12px 9px; }
 }
 .fd { min-width: 40px; }
+
+.gridhead { grid-column: 1 / -1; margin: 10px 0 0; font: 600 14px var(--stage); color: var(--text); }
+.gridhead .hint { font: 400 12px var(--body); }

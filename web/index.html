@@ -179,6 +179,8 @@
         <div class="layouts" id="layouts"></div>
         <div class="slider" style="margin-top:10px"><label for="movHeight">Altura</label><input type="range" id="movHeight" min="-1" max="1" step="0.01" value="0"><output id="movHeightVal">—</output></div>
         <div class="pct"><button class="small ghost" data-hgt="-0.55">Público</button><button class="small ghost" data-hgt="0">Frente</button><button class="small ghost" data-hgt="0.5">Arriba</button><button class="small ghost" data-hgt="1">Bien alto</button></div>
+        <div class="slider" style="margin-top:12px"><label for="limX">Tope a los costados</label><input type="range" id="limX" min="30" max="110" step="1"><output id="limXVal"></output></div>
+        <p class="hint" style="margin-top:2px">Hasta dónde pueden girar hacia cada lado desde el frente, en todos los movimientos y posiciones. Con el trípode contra la pared, dejalo por debajo de 90° (todo a la derecha = sin tope).</p>
         <div class="colhead" style="margin-top:14px"><h3 style="margin:0">Movimientos</h3><span class="row" style="gap:6px"><button class="ghost small" id="btnMovStack" aria-pressed="false" title="Prendido: cada movimiento nuevo se suma a los que ya andan (hasta 4)">Sumar movimientos</button><button class="ghost small" id="btnMovStop">Frenar movimiento</button></span></div>
         <div class="movgrid" id="movPresets"></div>
         <div id="movList"></div>
@@ -233,6 +235,8 @@
         <div class="fxpresets" id="fxDim"></div>
         <h3 id="fxColTitle">Color</h3>
         <div class="fxpresets" id="fxCol"></div>
+        <h3 id="fxHazTitle">Gobos y prisma <span class="hint">(cabezales)</span></h3>
+        <div class="fxpresets" id="fxHaz"></div>
         <p class="hint" id="fxNone"></p>
         <p class="hint" style="margin-top:14px">Los movimientos de los cabezales están en la pestaña <a href="#" data-goto="mov">Movimientos</a>.</p>
         <div class="colhead" style="margin-top:18px"><h2>Efectos activos</h2><button class="ghost small" id="btnFxClearSel">Quitar efectos de la selección</button></div>
