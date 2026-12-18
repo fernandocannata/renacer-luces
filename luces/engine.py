@@ -110,6 +110,7 @@ class Engine:
             show.setdefault("cues", [])
             show.setdefault("positions", [])
             show.setdefault("grupos_propios", [])   # grupos armados a mano con la selección (pueden repetir equipos)
+            show.setdefault("montajes", [])         # armados guardados para distintos eventos
             st = show.setdefault("settings", {})
             st.setdefault("fade", 1.0)
             st.setdefault("cue_loop", False)
@@ -196,6 +197,8 @@ class Engine:
         reordena, agrega truss o pisos vacíos y arrastra equipos de una a otra."""
         out = {}
         for f in self.show["fixtures"]:
+            if f.get("guardado"):   # no está montado en este evento: no aparece en el escenario
+                continue
             g = self.group_of(f["id"])
             prof = self.lib.get(f["profile"]) or {}
             e = out.setdefault(g, {"name": g, "ids": [], "tipo": prof.get("tipo", "otro")})
@@ -306,6 +309,79 @@ class Engine:
             self._sort_row(row)
             self.changed()
 
+    # ------------------------------------------------ montajes (eventos) ---
+    def store_fixtures(self, ids, on=True):
+        """Saca equipos del escenario (quedan guardados en la lista, con su dirección)
+        o los vuelve a montar en la fila donde estaban."""
+        with self.lock:
+            for fid in ids:
+                f = self.fixture(fid)
+                if not f:
+                    continue
+                if on:
+                    if f.get("grupo"):
+                        # que su fila no desaparezca si queda vacía
+                        self._save_rows(self.groups())
+                    f["guardado"] = True
+                    f.pop("puesto", None)
+                else:
+                    f.pop("guardado", None)
+            self.changed()
+
+    MONTAJE_KEYS = ("grupo", "montaje", "puesto", "guardado")
+
+    def montajes(self):
+        return [{"id": m["id"], "name": m["name"], "count": sum(1 for v in m["fixtures"].values() if not v.get("guardado"))}
+                for m in self.show.get("montajes", [])]
+
+    def save_montaje(self, name=None, mid=None):
+        """Guarda cómo está armado el escenario (qué equipos y dónde) con un nombre."""
+        with self.lock:
+            ms = self.show.setdefault("montajes", [])
+            snap = {f["id"]: {k: f[k] for k in self.MONTAJE_KEYS if k in f} for f in self.show["fixtures"]}
+            filas = copy.deepcopy(self.show["settings"].get("filas") or [])
+            m = next((x for x in ms if x["id"] == mid), None) if mid else None
+            if m is None:
+                name = str(name or "").strip()[:40]
+                if not name:
+                    raise ValueError("Poné un nombre para el montaje")
+                m = next((x for x in ms if x["name"].lower() == name.lower()), None)
+                if m is None:
+                    if len(ms) >= 30:
+                        raise ValueError("Ya hay 30 montajes guardados")
+                    m = {"id": "mj" + uuid.uuid4().hex[:8], "name": name}
+                    ms.append(m)
+            elif name:
+                m["name"] = str(name).strip()[:40] or m["name"]
+            m["fixtures"], m["filas"] = snap, filas
+            self.show["settings"]["montaje_actual"] = m["id"]
+            self.changed()
+            return m["id"]
+
+    def load_montaje(self, mid):
+        """Arma el escenario como estaba guardado. Los equipos agregados después quedan guardados."""
+        with self.lock:
+            m = next((x for x in self.show.get("montajes", []) if x["id"] == mid), None)
+            if not m:
+                raise ValueError("Ese montaje no existe")
+            for f in self.show["fixtures"]:
+                snap = m["fixtures"].get(f["id"], {"guardado": True})
+                for k in self.MONTAJE_KEYS:
+                    if k in snap:
+                        f[k] = snap[k]
+                    else:
+                        f.pop(k, None)
+            self.show["settings"]["filas"] = copy.deepcopy(m.get("filas") or [])
+            self.show["settings"]["montaje_actual"] = m["id"]
+            self.changed()
+
+    def delete_montaje(self, mid):
+        with self.lock:
+            self.show["montajes"] = [x for x in self.show.get("montajes", []) if x["id"] != mid]
+            if self.show["settings"].get("montaje_actual") == mid:
+                self.show["settings"]["montaje_actual"] = None
+            self.changed()
+
     def even_row(self, name):
         """Vuelve a dejar la fila pareja: los equipos de cada lado, equidistantes."""
         with self.lock:
@@ -396,6 +472,7 @@ class Engine:
             if not any(g["name"] == row for g in groups):
                 raise ValueError("No existe esa fila")
             self._save_rows(groups)  # que el orden de las filas no cambie al mover equipos
+            f.pop("guardado", None)  # ponerlo en una fila lo vuelve a montar
             if f.get("grupo") != row or (montaje is not None and (montaje == "arriba") != (f.get("montaje") == "arriba")):
                 f.pop("puesto", None)  # cambió de truss o de lado: el puesto lo elige de nuevo
             f["grupo"] = row
@@ -699,7 +776,7 @@ class Engine:
 
     def movers(self):
         """Cabezales en orden de izquierda a derecha, vistos desde el público."""
-        m = [f["id"] for f in self.show["fixtures"] if "pan" in self.look.get(f["id"], {})]
+        m = [f["id"] for f in self.show["fixtures"] if "pan" in self.look.get(f["id"], {}) and not f.get("guardado")]
         return m[::-1] if self.rig().get("reverse_order") else m
 
     def mover_u(self, fid):
@@ -1449,10 +1526,10 @@ class Engine:
             self.changed()
 
     # --------------------------------------------------------- patch ---
-    def used_addresses(self, exclude=None):
+    def used_addresses(self, exclude=None, active_only=False):
         used = {}
         for f in self.show["fixtures"]:
-            if f["id"] == exclude:
+            if f["id"] == exclude or (active_only and f.get("guardado")):
                 continue
             prof = self.lib.get(f["profile"])
             n = len(prof["canales"]) if prof else 1
@@ -1540,7 +1617,8 @@ class Engine:
             self.changed()
 
     def conflicts(self):
-        return sorted({tuple(sorted(set(v))) for v in self.used_addresses().values() if len(set(v)) > 1})
+        # los guardados no mandan nada: pueden compartir dirección con los montados
+        return sorted({tuple(sorted(set(v))) for v in self.used_addresses(active_only=True).values() if len(set(v)) > 1})
 
     def refresh_profiles(self):
         """Tras editar un perfil: rehace el estado de los equipos que lo usan."""
@@ -1615,6 +1693,8 @@ class Engine:
                 for i in g["ids"]:
                     cgs.setdefault(i, []).append(g["id"])
             for f in self.show["fixtures"]:
+                if f.get("guardado"):   # no montado: no escribe nada (su dirección la puede usar otro)
+                    continue
                 prof = self.lib.get(f["profile"])
                 v = cur.get(f["id"])
                 if not prof or v is None:
@@ -1923,6 +2003,7 @@ class Engine:
                 "cue_auto": self.cue_next_at is not None,
                 "test": {str(k): v for k, v in self.test.items()},
                 "conflicts": self.conflicts(),
+                "montajes": self.montajes(),
                 "rig": self.rig(), "movers": self.movers(), "movers_xy": self.movers_xy(), "groups": self.groups(), "grupos_propios": self.custom_groups(),
                 "blind": None if self.blind is None else {"mix": round(self.blind_mix, 3), "auto": bool(self.blind_auto)}, "can_undo_clear": self._undo is not None,
                 "version": self.version,

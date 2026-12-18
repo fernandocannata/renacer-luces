@@ -809,3 +809,18 @@ body.blind-on .stage { outline: 2px solid rgba(122,162,255,.7); outline-offset: 
 .rig .truss .tag.onbar { top: 50%; transform: translateY(-50%); left: 22px; }
 .rowpuestos { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 .rowpuestos input { width: 44px; }
+
+/* montajes y equipos guardados */
+.montbar { margin: 10px 0 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(12, 9, 15, .6); }
+.montbar select { max-width: 230px; }
+.montbar .stored { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; padding: 8px; min-height: 40px;
+  border: 1px dashed var(--line); border-radius: 8px; }
+.montbar .stored.drop-end { border-color: var(--amber); background: rgba(217, 165, 91, .1); box-shadow: none; }
+.montbar .schip small { color: var(--muted); font-size: 10px; margin-left: 3px; }
+.tile .tstore { position: absolute; z-index: 6; top: -4px; right: -2px; width: 18px; height: 18px; border-radius: 50%;
+  background: #3a1a22; color: #ffb3bf; font: 700 13px/18px var(--num); text-align: center; cursor: pointer; border: 1px solid #7a3442; }
+.tile .tstore:hover { background: #7a3442; color: #fff; }
+.fixrow.top .tile .tstore { top: auto; bottom: 18px; }
+#patchRows tr.stored td { opacity: .55; }
+#patchRows tr.stored td:first-child { opacity: 1; }
+.stmont { font: 500 13px var(--num); color: var(--muted); margin-left: 4px; }

@@ -69,8 +69,9 @@ function connect() {
 }
 
 /* ------------------------------------------------------------ utilidades */
-const fixtures = () => (S ? S.fixtures : []);
-const fx = (id) => fixtures().find((f) => f.id === id);
+// los guardados (no montados en este evento) no aparecen en el celular
+const fixtures = () => (S ? S.fixtures.filter((f) => !f.guardado) : []);
+const fx = (id) => (S ? S.fixtures : []).find((f) => f.id === id);
 const capsOf = (id) => new Set(PROF[fx(id)?.profile]?.caps || []);
 const typeOf = (id) => PROF[fx(id)?.profile]?.tipo || 'dimmer';
 const lookOf = (id) => (S && S.look[id]) || {};
@@ -78,7 +79,10 @@ const lights = () => fixtures().filter((f) => typeOf(f.id) !== 'humo').map((f) =
 const ofType = (t) => fixtures().filter((f) => typeOf(f.id) === t).map((f) => f.id);
 const lightGroups = () => ((S && S.groups) || []).filter((g) => g.tipo !== 'humo' && g.ids.length);
 const groupIdsOf = (name) => (lightGroups().find((g) => g.name === name) || { ids: [] }).ids;
-const myGroups = () => ((S && S.grupos_propios) || []).filter((g) => g.ids.length);
+const myGroups = () => {
+  const on = new Set(fixtures().map((f) => f.id));
+  return ((S && S.grupos_propios) || []).map((g) => ({ ...g, ids: g.ids.filter((i) => on.has(i)) })).filter((g) => g.ids.length);
+};
 const keyIds = (k) => (k.startsWith('cg:') ? (myGroups().find((g) => g.id === k.slice(3)) || { ids: [] }).ids : groupIdsOf(k.slice(4)));
 const groupName = (id) => (lightGroups().find((g) => g.ids.includes(id)) || {}).name || TYPE_LABEL[typeOf(id)] || 'Equipo';
 let fdBank = (() => { try { return localStorage.getItem('fdBank') || 'grupos'; } catch (e) { return 'grupos'; } })();

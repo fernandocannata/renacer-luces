@@ -320,3 +320,38 @@ def test_strobo_en_cascada():
     e.set_cascada(orden="nada", div=3, destellos=9)
     st = e.show["settings"]["cascada"]
     assert st["orden"] == "der" and st["div"] in (2, 4) and st["destellos"] == 3
+
+
+def test_guardar_equipos_y_montajes():
+    e = make()
+    perimetral(e)
+    e.set_attrs(PAR, {"dim": 1})
+    base = e.save_montaje("Salón grande")
+    # evento chico: sin los perimetrales y sin 2 cabezales
+    e.store_fixtures(PAR[4:] + CAB[2:])
+    names = {g["name"]: g["ids"] for g in e.groups()}
+    assert "Perimetral" not in names or not names["Perimetral"]
+    assert all(i not in sum(names.values(), []) for i in PAR[4:] + CAB[2:])
+    assert set(e.movers()) == set(CAB[:2])
+    f = run(e, 0.1)[-1]
+    assert dims(f)[4:] == [0, 0, 0, 0] and dims(f)[0] > 0   # los guardados no mandan nada
+    # un guardado puede compartir dirección con uno montado sin marcar conflicto
+    e.update_fixture(PAR[5], address=e.fixture(PAR[0])["address"])
+    assert e.conflicts() == []
+    e.update_fixture(PAR[5], address=e.fixture(PAR[4])["address"] + 8)
+    chico = e.save_montaje("Salón chico")
+    assert [m["name"] for m in e.montajes()] == ["Salón grande", "Salón chico"]
+    assert next(m for m in e.montajes() if m["id"] == chico)["count"] == len(CAB + PAR) - 6
+    e.load_montaje(base)
+    assert set(e.movers()) == set(CAB)
+    assert next(g for g in e.groups() if g["name"] == "Perimetral")["ids"] == PAR[4:]
+    e.load_montaje(chico)
+    assert set(e.movers()) == set(CAB[:2])
+    # arrastrarlo a una fila lo vuelve a montar
+    e.place_fixture(CAB[3], e.group_of(CAB[0]))
+    assert CAB[3] in e.movers()
+    e.store_fixtures([CAB[3]], on=True)
+    e.store_fixtures([CAB[3]], on=False)
+    assert CAB[3] in e.movers()
+    e.delete_montaje(base)
+    assert [m["name"] for m in e.montajes()] == ["Salón chico"]

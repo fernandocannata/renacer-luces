@@ -68,8 +68,10 @@ document.addEventListener('pointerdown', (e) => { if (e.target.matches('input[ty
 window.addEventListener('pointerup', () => { dragging = null; });
 
 /* ------------------------------------------------------------ utilidades */
-const fixtures = () => (S ? S.fixtures : []);
-const fx = (id) => fixtures().find((f) => f.id === id);
+// los "guardados" (no montados en este evento) no aparecen para operar; siguen en Equipos y direcciones
+const allFixtures = () => (S ? S.fixtures : []);
+const fixtures = () => allFixtures().filter((f) => !f.guardado);
+const fx = (id) => allFixtures().find((f) => f.id === id);
 const profOf = (id) => PROF[fx(id)?.profile] || null;
 const capsOf = (id) => new Set(profOf(id)?.caps || []);
 const typeOf = (id) => profOf(id)?.tipo || 'dimmer';
@@ -337,16 +339,35 @@ function iconOf(f) {
 
 const gdots = (id) => { const gs = myGroups().filter((g) => g.ids.includes(id)); return gs.length ? `<span class="gdots">${gs.map((g) => `<i style="background:${esc(g.color)}" title="${esc(g.name)}"></i>`).join('')}</span>` : ''; };
 let stageEdit = false, addRowOpen = null;   // modo "Editar escenario" y fila con el formulario de agregar abierto
+// montajes: armados del escenario guardados para cada tipo de evento + equipos guardados (no montados)
+function montajeBar() {
+  const ms = S.montajes || [], cur = S.settings.montaje_actual;
+  const stored = allFixtures().filter((f) => f.guardado);
+  return `<div class="montbar">
+    <div class="row" style="gap:6px;align-items:center">
+      <b>Montaje</b>
+      <select data-mjsel aria-label="Montaje guardado"><option value="">${ms.length ? '— Elegí uno para armarlo —' : 'No hay montajes guardados'}</option>
+        ${ms.map((m) => `<option value="${m.id}" ${m.id === cur ? 'selected' : ''}>${esc(m.name)} (${m.count} equipos)</option>`).join('')}</select>
+      ${cur && ms.some((m) => m.id === cur) ? `<button class="small" data-mjsave="${cur}" title="Guarda el escenario como está ahora en este montaje">Guardar cambios</button>` : ''}
+      <button class="small ghost" data-mjnew>Guardar como nuevo…</button>
+      ${cur && ms.some((m) => m.id === cur) ? `<button class="small ghost danger" data-mjdel="${cur}">Borrar</button>` : ''}
+    </div>
+    <div class="stored" data-storedzone>
+      <span class="hint">${stored.length ? 'Guardados (no montados): arrastralos a un truss o tocalos para volver a montarlos' : 'Tocá la × de un equipo para sacarlo del escenario. Queda guardado acá con su dirección.'}</span>
+      ${stored.map((f) => `<button class="small ghost schip" draggable="true" data-id="${f.id}" data-unstore="${f.id}" title="Volver a montarlo">${esc(f.name)} <small>d${f.address}</small></button>`).join('')}
+    </div>
+  </div>`;
+}
 function rowsOf(lugar) { return (S.groups || []).filter((g) => g.lugar === lugar); }
 function renderTiles() {
-  const sig = [fixtures().map((f) => [f.id, f.name, f.profile, f.icono, f.address, f.montaje, PROF[f.profile]?.icono]), S.groups, stageEdit, addRowOpen, myGroups()];
+  const sig = [allFixtures().map((f) => [f.id, f.name, f.profile, f.icono, f.address, f.montaje, f.guardado, PROF[f.profile]?.icono]), S.groups, stageEdit, addRowOpen, myGroups(), S.montajes, S.settings.montaje_actual];
   if (changed('tiles', sig)) {
     // cada grupo es una fila: colgada de un truss o apoyada en el piso (se editan con "Editar escenario")
     const tileHtml = (f, i, x) => {
       const t = typeOf(f.id), ic = iconOf(f), info = ICONS[ic];
       return `<button class="tile t-${t} i-${ic} ${info.mover ? 'mover' : ''}" data-id="${f.id}" title="${esc(f.name)} — dirección ${f.address}"
           ${stageEdit ? 'draggable="true"' : ''} style="--by:${(info.lens / 40 * 46).toFixed(1)}px;--spread:${info.spread};--x:${x ?? 50}">
-          <span class="beam"></span>${fixtureSvg(ic)}<span class="nm">${i + 1}${stageEdit ? `<small>d${f.address}</small>` : ''}</span>${gdots(f.id)}</button>`;
+          <span class="beam"></span>${stageEdit ? `<span class="tstore" data-store="${f.id}" title="Sacar del escenario (queda guardado)">×</span>` : ''}${fixtureSvg(ic)}<span class="nm">${i + 1}${stageEdit ? `<small>d${f.address}</small>` : ''}</span>${gdots(f.id)}</button>`;
     };
     const ctl = (g, list, i) => {
       const n = esc(g.name);
@@ -403,9 +424,12 @@ function renderTiles() {
         <div class="apron">${piso.map((g, i) => `<div class="rig floor-rig" data-row="${esc(g.name)}"><span class="tag ftag">${ctl(g, piso, i)}</span>
             ${fixrow(g, 'colgado')}${addForm(g)}</div>`).join('')}</div>
       </div>
+      ${stageEdit ? montajeBar() : ''}
       ${stageEdit ? `<div class="stagebar"><button data-newrow="truss">+ Truss</button><button data-newrow="piso">+ Lugar en el piso</button>
         <span class="hint">Arrastrá cada equipo al puesto que quieras (arriba o colgado). “Parejos” los deja a la misma distancia.</span><button class="primary" data-stagedone>Listo</button></div>` : ''}`
       : `<div class="emptysel">El escenario está vacío. Tocá “Editar” para armarlo, o agregá equipos en “Equipos y direcciones”.</div>`;
+    const mj = (S.montajes || []).find((m) => m.id === S.settings.montaje_actual);
+    $('#stageMont').textContent = mj ? ' · ' + mj.name : '';
     layoutBeams();
     $('#groupChips').innerHTML = [
       ['all', 'Todos'],
@@ -470,7 +494,10 @@ function paintSelection() {
 }
 
 /* grupos propios: se arman con la selección, se ven en el mapa y tienen su fader */
-const myGroups = () => (S && S.grupos_propios) || [];
+const myGroups = () => {   // sin los equipos guardados (no montados)
+  const on = new Set(fixtures().map((f) => f.id));
+  return ((S && S.grupos_propios) || []).map((g) => ({ ...g, ids: g.ids.filter((i) => on.has(i)) }));
+};
 function renderMyGroups() {
   if (!S) return;
   const cur = selIds().slice().sort().join(',');
@@ -823,9 +850,10 @@ function renderPatch() {
   if (!changed('patch', [S.fixtures, S.groups, S.conflicts, Object.keys(PROF), Object.values(PROF).map((p) => p.icono)])) return;
   const conf = S.conflicts.map((g) => g.map((i) => fx(i)?.name).join(' y '));
   $('#conflicts').innerHTML = conf.length ? `<div class="box errbox">Hay equipos que se pisan: ${esc(conf.join('; '))}. Cambiá una de las direcciones.</div>` : '';
-  $('#patchRows').innerHTML = fixtures().map((f) => {
+  $('#patchRows').innerHTML = allFixtures().map((f) => {
     const p = PROF[f.profile]; const n = p ? p.canales.length : 1; const mover = capsOf(f.id).has('mover');
-    return `<tr>
+    return `<tr class="${f.guardado ? 'stored' : ''}">
+      <td><label class="hint" title="Destildado: queda guardado (no aparece en el escenario ni manda señal)"><input type="checkbox" data-fix="${f.id}" data-k="montado" ${f.guardado ? '' : 'checked'}> ${f.guardado ? 'Guardado' : 'Montado'}</label></td>
       <td><div class="row" style="gap:2px;flex-wrap:nowrap"><button class="ghost small" data-fmv="${f.id}" data-d="-1" title="Subir">▲</button><button class="ghost small" data-fmv="${f.id}" data-d="1" title="Bajar">▼</button></div></td>
       <td><input type="text" value="${esc(f.name)}" data-fix="${f.id}" data-k="name"></td>
       <td><input type="text" value="${esc(f.grupo || '')}" placeholder="${esc(groupOf(f.id))}" data-fix="${f.id}" data-k="grupo" list="groupList" size="11" aria-label="Grupo"></td>
@@ -837,7 +865,7 @@ function renderPatch() {
       <td>${mover ? `<label class="hint"><input type="checkbox" data-fix="${f.id}" data-k="invert_pan" ${f.invert_pan ? 'checked' : ''}> pan</label>
                      <label class="hint"><input type="checkbox" data-fix="${f.id}" data-k="invert_tilt" ${f.invert_tilt ? 'checked' : ''}> tilt</label>` : ''}</td>
       <td><button class="ghost small danger" data-fdel="${f.id}">Quitar</button></td></tr>`;
-  }).join('') || '<tr><td colspan="9" class="hint">No hay equipos en este show.</td></tr>';
+  }).join('') || '<tr><td colspan="10" class="hint">No hay equipos en este show.</td></tr>';
   const names = new Set([...(S.groups || []).map((g) => g.name), 'Trípode', 'Perimetral', 'Cabezales', 'Pares LED']);
   $('#groupList').innerHTML = [...names].map((n) => `<option value="${esc(n)}">`).join('');
   const use = new Array(513).fill(0);
@@ -850,7 +878,7 @@ function updateAddNote() {
   if (!p || !S) return;
   const n = p.canales.length;
   const used = new Set();
-  for (const f of fixtures()) { const m = PROF[f.profile]?.canales.length || 1; for (let a = f.address; a < f.address + m; a++) used.add(a); }
+  for (const f of allFixtures()) { const m = PROF[f.profile]?.canales.length || 1; for (let a = f.address; a < f.address + m; a++) used.add(a); }
   let free = null; for (let a = 1; a + n - 1 <= 512; a++) { let ok = true; for (let k = 0; k < n; k++) if (used.has(a + k)) { ok = false; break; } if (ok) { free = a; break; } }
   $('#addNote').textContent = `Ocupa ${n} canal${n > 1 ? 'es' : ''}. ${free ? 'Próxima dirección libre: ' + free + '.' : 'No queda lugar en el universo.'} ${p.nota || ''}`;
 }
@@ -1125,6 +1153,23 @@ function buildStatic() {
       if (res) { addRowOpen = null; toast(`${res.length} equipo${res.length > 1 ? 's' : ''} agregado${res.length > 1 ? 's' : ''} a ${go.dataset.addgo}`); }
       return;
     }
+    const stb = e.target.closest('[data-store]');
+    if (stb) { e.stopPropagation(); sel.delete(stb.dataset.store); api('fixture_store', { id: stb.dataset.store, on: true }); return; }
+    const us = e.target.closest('[data-unstore]');
+    if (us) { api('fixture_store', { id: us.dataset.unstore, on: false }); return; }
+    const mjs = e.target.closest('[data-mjsave]');
+    if (mjs) { if (await api('montaje_save', { id: mjs.dataset.mjsave })) toast('Montaje guardado'); return; }
+    if (e.target.closest('[data-mjnew]')) {
+      const name = window.prompt('Nombre del montaje (por ejemplo: Casamiento salón chico)', '');
+      if (name && name.trim() && await api('montaje_save', { name: name.trim() })) toast(`Montaje “${name.trim()}” guardado`);
+      return;
+    }
+    const mjd = e.target.closest('[data-mjdel]');
+    if (mjd) {
+      const m = (S.montajes || []).find((x) => x.id === mjd.dataset.mjdel);
+      if (m && confirm(`¿Borrar el montaje “${m.name}”? Los equipos no se borran.`)) api('montaje_delete', { id: m.id });
+      return;
+    }
     const rd = e.target.closest('[data-rowdel]');
     if (rd) { api('row_remove', { name: rd.dataset.rowdel }); return; }
     const ev = e.target.closest('[data-roweven]');
@@ -1164,6 +1209,14 @@ function buildStatic() {
     if (l) api('row_update', { name: l.dataset.rowlugar, lugar: l.value });
     const p = e.target.closest('[data-rowpuestos]');
     if (p) api('row_update', { name: p.dataset.rowpuestos, puestos: Math.max(2, Math.min(16, +p.value || 4)) });
+    const mj = e.target.closest('[data-mjsel]');
+    if (mj && mj.value) {
+      const m = (S.montajes || []).find((x) => x.id === mj.value);
+      if (m && confirm(`¿Armar el escenario como “${m.name}”? Lo que no esté en ese montaje queda guardado.`)) {
+        sel.clear(); selectionChanged();
+        api('montaje_load', { id: m.id }).then((ok) => ok && toast(`Escenario armado: ${m.name}`));
+      } else { sigs.tiles = null; renderTiles(); }
+    }
   });
   $('#tileGroups').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.rowin')) e.target.blur(); });
   // arrastrar equipos entre filas
@@ -1182,13 +1235,15 @@ function buildStatic() {
     return { row, name: rig.dataset.row, slot, mount: row.dataset.mount || 'colgado' };
   };
   $('#tileGroups').addEventListener('dragstart', (e) => {
-    const t = e.target.closest('.tile'); if (!t || !stageEdit) return;
+    const t = e.target.closest('.tile, .schip'); if (!t || !stageEdit) return;
     dragId = t.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId);
     t.classList.add('dragging');
   });
   $('#tileGroups').addEventListener('dragend', () => { dragId = null; clearDrop(); $$('#tileGroups .dragging').forEach((x) => x.classList.remove('dragging')); });
   $('#tileGroups').addEventListener('dragover', (e) => {
     if (!dragId) return;
+    const sz = e.target.closest('[data-storedzone]');
+    if (sz) { e.preventDefault(); clearDrop(); sz.classList.add('drop-end'); return; }
     const d = dropTarget(e); if (!d) return;
     e.preventDefault(); e.dataTransfer.dropEffect = 'move';
     clearDrop();
@@ -1197,6 +1252,7 @@ function buildStatic() {
   });
   $('#tileGroups').addEventListener('drop', (e) => {
     if (!dragId) return;
+    if (e.target.closest('[data-storedzone]')) { e.preventDefault(); clearDrop(); sel.delete(dragId); api('fixture_store', { id: dragId, on: true }); dragId = null; return; }
     const d = dropTarget(e); clearDrop(); if (!d) return;
     e.preventDefault();
     api('set_puesto', { id: dragId, row: d.name, puesto: d.slot, montaje: d.mount });
@@ -1492,6 +1548,7 @@ function buildStatic() {
   const pr = $('#patchRows');
   pr.addEventListener('change', (e) => {
     const t = e.target; if (!t.dataset.fix) return;
+    if (t.dataset.k === 'montado') { sel.delete(t.dataset.fix); api('fixture_store', { id: t.dataset.fix, on: !t.checked }); return; }
     const v = t.type === 'checkbox' ? t.checked : t.type === 'number' ? +t.value : t.value;
     api('update_fixture', { id: t.dataset.fix, [t.dataset.k]: v }).then((ok) => { if (!ok) { sigs.patch = null; renderPatch(); } });
   });
@@ -1586,7 +1643,7 @@ function buildStatic() {
     if (!pid) return;
     await refreshProfiles();
     if (confirm('¿Usar este perfil nuevo en todos los equipos que tenían “' + (PROF[old]?.nombre || old) + '”?')) {
-      for (const f of fixtures().filter((x) => x.profile === old)) await api('update_fixture', { id: f.id, profile: pid });
+      for (const f of allFixtures().filter((x) => x.profile === old)) await api('update_fixture', { id: f.id, profile: pid });
     } else await api('update_fixture', { id: draftFor, profile: pid });
     $('#newProfileName').value = '';
     toast('Perfil nuevo guardado');
