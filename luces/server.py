@@ -60,7 +60,7 @@ from .fixtures import CHANNEL_ATTRS, PALETTE, Library
 from .storage import Storage, base_dir, default_show, safe_name
 
 APP_NAME = "Renacer LightShow"
-APP_VERSION = "3.3"
+APP_VERSION = "3.4"
 
 
 def _read_build():
@@ -81,7 +81,7 @@ APP_BUILD = _read_build()
 REMOTE_COMMANDS = {
     "set_attrs", "set_color", "set_wheel", "set_position", "set_positions", "fan", "locate", "clear",
     "add_fx", "update_fx", "remove_fx", "recall_scene", "recall_position", "front_layout", "front_height",
-    "go", "back", "stop_cues", "master", "blackout", "hold", "submaster", "fx_globals", "palette", "show_settings", "color_fade", "group_create", "group_update", "group_delete", "blind", "blind_mix", "blind_go", "blind_cancel", "tap", "bpm", "sync_set", "strobe2_set",
+    "go", "back", "stop_cues", "master", "blackout", "hold", "submaster", "fx_globals", "palette", "show_settings", "color_fade", "group_create", "group_update", "group_delete", "blind", "blind_mix", "blind_go", "blind_cancel", "tap", "bpm", "sync_set", "strobe2_set", "cascada_set",
     "clear_all", "undo_clear", "wake",
 }
 
@@ -313,7 +313,7 @@ class App:
             elif kind.startswith("gc:"):  # Flash de un grupo propio
                 if kind[3:] not in {g["id"] for g in e.custom_groups()}:
                     raise ValueError("Grupo desconocido")
-            elif kind not in ("flash", "strobe", "strobe2", "humo"):
+            elif kind not in ("flash", "strobe", "strobe2", "cascada", "humo"):
                 raise ValueError("Botón desconocido")
             e.set_hold(c["kind"], c["on"])
         elif cmd == "blind":
@@ -352,6 +352,8 @@ class App:
             e.set_globals(**{k: c[k] for k in ("fx_speed", "mov_speed", "mov_size") if k in c})
         elif cmd == "palette":
             e.set_palette(c.get("id"))
+        elif cmd == "cascada_set":
+            e.set_cascada(**{k: c[k] for k in ("orden", "sync", "div", "hz", "destellos", "cola", "white", "quienes") if k in c})
         elif cmd == "strobe2_set":
             e.set_strobe2(**{k: c[k] for k in ("sync", "div", "hz", "white") if k in c})
         elif cmd == "sync_set":

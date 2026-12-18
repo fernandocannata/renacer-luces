@@ -30,6 +30,13 @@ for _k, _n in frontal.SHAPES.items():
 STROBE2_DEFAULT = {"sync": True, "div": 2, "hz": 6.0, "white": False}
 STROBE2_DIVS = (0.5, 1, 2, 4)        # destellos por tiempo
 STROBE2_MAX_HZ = 12.0                 # con ~30 cuadros/s, más rápido se pierde
+
+# Strobo en cascada (tecla W): todo a negro y los equipos destellan de a uno, en secuencia
+CASCADA_DEFAULT = {"orden": "izq", "sync": True, "div": 4, "hz": 8.0, "destellos": 1,
+                   "cola": 1, "white": True, "quienes": "todos"}
+CASCADA_ORDENES = ("izq", "der", "ida", "centro", "afuera", "azar", "filas")
+CASCADA_DIVS = (1, 2, 4, 8)          # equipos por tiempo
+CASCADA_MAX_HZ = 16.0
 MAX_MOVES = 4                         # movimientos sumados como máximo
 
 # nombre de grupo por defecto según el tipo de equipo
@@ -87,6 +94,7 @@ class Engine:
         self.fx_phase = {}
         self.last_t = time.monotonic()
         self.beat_phase = 0.0
+        self.casc_pos = 0.0          # por dónde va el strobo en cascada (en pasos)
         self.preview = {}
         self.frame = bytes(512)
         self._undo = None
@@ -114,6 +122,9 @@ class Engine:
             st.setdefault("color_fade", 0.0)    # transición al cambiar de color (0 = de golpe, hasta 8 s)
             for k, v in STROBE2_DEFAULT.items():
                 st["strobe2"].setdefault(k, v)
+            st.setdefault("cascada", {})
+            for k, v in CASCADA_DEFAULT.items():
+                st["cascada"].setdefault(k, v)
             self.show = show
             self.rig()
             self._undo = None
@@ -1303,6 +1314,94 @@ class Engine:
                 st["hz"] = round(clamp(float(kw["hz"]), 0.5, STROBE2_MAX_HZ), 1)
             self.changed()
 
+    def set_cascada(self, **kw):
+        with self.lock:
+            st = self.show["settings"]["cascada"]
+            for k in ("sync", "white"):
+                if k in kw:
+                    st[k] = bool(kw[k])
+            if kw.get("orden") in CASCADA_ORDENES:
+                st["orden"] = kw["orden"]
+            if kw.get("quienes") in ("todos", "pares", "cabezales"):
+                st["quienes"] = kw["quienes"]
+            if "div" in kw:
+                d = float(kw["div"])
+                st["div"] = min(CASCADA_DIVS, key=lambda x: abs(x - d))
+            if "hz" in kw:
+                st["hz"] = round(clamp(float(kw["hz"]), 1.0, CASCADA_MAX_HZ), 1)
+            if "destellos" in kw:
+                st["destellos"] = int(clamp(int(kw["destellos"]), 1, 3))
+            if "cola" in kw:
+                st["cola"] = int(clamp(int(kw["cola"]), 1, 3))
+            self.changed()
+
+    def cascada_rate(self):
+        """Pasos (equipos) por segundo."""
+        st = self.show["settings"]["cascada"]
+        return self.bpm / 60.0 * float(st.get("div", 4)) if st.get("sync") else float(st.get("hz", 8.0))
+
+    def cascada_steps(self):
+        """Pasos de la cascada: cada paso es la lista de equipos que destellan juntos.
+        El orden sale del dibujo del escenario (de izquierda a derecha, truss por truss)."""
+        st = self.show["settings"]["cascada"]
+        quienes = st.get("quienes", "todos")
+        items = []
+        for ri, g in enumerate(self.groups()):
+            for fid in g["ids"]:
+                f = self.fixture(fid)
+                tipo = (self.profile_of(fid) or {}).get("tipo")
+                if tipo == "humo" or "dim" not in self.look.get(fid, {}):
+                    continue
+                if (quienes == "pares" and tipo != "par") or (quienes == "cabezales" and tipo != "cabezal"):
+                    continue
+                side = 0 if self._side(f, g["lugar"]) == "arriba" else 1
+                items.append((g.get("pos", {}).get(fid, 50.0), ri * 2 + side, fid))
+        if not items:
+            return []
+        orden = st.get("orden", "izq")
+        lr = [[fid] for _, _, fid in sorted(items)]
+        if orden == "der":
+            return lr[::-1]
+        if orden == "ida":
+            return lr + lr[-2:0:-1]
+        if orden in ("centro", "afuera"):
+            buckets = {}
+            for x, _, fid in items:
+                buckets.setdefault(round(abs(x - 50.0) / 6.0), []).append(fid)
+            keys = sorted(buckets, reverse=(orden == "afuera"))
+            return [buckets[k] for k in keys]
+        if orden == "filas":
+            rows = {}
+            for x, r, fid in sorted(items, key=lambda t: (t[1], t[0])):
+                rows.setdefault(r, []).append(fid)
+            return list(rows.values())
+        return lr   # "izq" y "azar" (el azar se mezcla en cada vuelta)
+
+    def _cascada_now(self):
+        """Equipos que tienen que estar prendidos en este cuadro (None = la cascada no anda)."""
+        steps = self.cascada_steps()
+        if not steps:
+            return set()
+        st = self.show["settings"]["cascada"]
+        n = len(steps)
+        pos = self.casc_pos
+        if st.get("orden") == "azar":
+            def step_at(i):
+                order = list(range(n))
+                random.Random("casc%d" % (i // n)).shuffle(order)
+                return steps[order[i % n]]
+        else:
+            def step_at(i):
+                return steps[i % n]
+        i = int(pos)
+        if not frac(frac(pos) * int(st.get("destellos", 1))) < 0.5:
+            return set()
+        on = set()
+        for k in range(min(int(st.get("cola", 1)), n)):
+            if i - k >= 0:
+                on.update(step_at(i - k))
+        return on
+
     # ------------------------------------------- tempo desde VirtualDJ ---
     def external_beat(self, bpm=None):
         """Llega un pulso de la música (OS2L). Solo manda si el seguimiento está prendido."""
@@ -1481,6 +1580,8 @@ class Engine:
             dt = clamp(now - self.last_t, 0.0, 0.25)
             self.last_t = now
             self.beat_phase = frac(self.beat_phase + dt * self.bpm / 60.0)
+            # la cascada arranca siempre desde el primero al apretar
+            self.casc_pos = self.casc_pos + dt * self.cascada_rate() if "cascada" in self.holds else 0.0
             if self.cue_next_at is not None and now >= self.cue_next_at:
                 self.cue_next_at = None
                 self.go()
@@ -1506,6 +1607,8 @@ class Engine:
             frame = bytearray(512)
             preview = {}
             soft_strobe_on = frac(now * 12.0) < 0.5
+            casc = self._cascada_now() if "cascada" in self.holds else None
+            casc_white = self.show["settings"]["cascada"].get("white")
             subs = self.show["settings"].get("submasters", {})
             cgs = {}   # equipo -> grupos propios a los que pertenece
             for g in self.show.get("grupos_propios", []):
@@ -1544,6 +1647,13 @@ class Engine:
                     if "strobe" in v:
                         v["strobe"] = 0.0  # lo maneja el programa, no el equipo
                     if on and self.show["settings"]["strobe2"].get("white"):
+                        apply_color(prof, v, (0, 0, 0, 1))
+                if casc is not None and light:   # cascada: todo a negro menos el que le toca
+                    lit = f["id"] in casc
+                    v["dim"] = 1.0 if lit else 0.0
+                    if "strobe" in v:
+                        v["strobe"] = 0.0
+                    if lit and casc_white:
                         apply_color(prof, v, (0, 0, 0, 1))
                 if "humo" in self.holds and "smoke" in v:
                     v["smoke"] = 1.0

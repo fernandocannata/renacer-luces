@@ -532,9 +532,11 @@ a { color: var(--amber); }
 
 /* ---------------------------------------------------------- Strobo 2 */
 .s2wrap { position: relative; display: inline-flex; }
-#holds #btnStrobe2 { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+#holds #btnStrobe2, #holds #btnCasc { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 #holds .s2cfg { padding: 12px 8px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid rgba(0, 0, 0, .45); }
 #btnStrobe2.held { animation: strobe .22s steps(2) infinite; }
+#btnCasc.held { animation: strobe .3s steps(2) infinite; }
+#cPop { width: 360px; }
 .s2pop {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; width: 310px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px;

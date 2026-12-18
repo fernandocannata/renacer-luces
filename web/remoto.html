@@ -26,6 +26,7 @@
   <button data-hold="flash">Flash</button>
   <button data-hold="strobe">Strobo</button>
   <button data-hold="strobe2">Strobo 2</button>
+  <button data-hold="cascada">Cascada</button>
   <button id="clr" class="clr">Clear</button>
 </div>
 </div>
@@ -58,6 +59,13 @@
     <p class="hint" id="fxNone"></p>
     <h2>En marcha</h2>
     <div id="fxActive"></div>
+    <h2>Strobo en cascada</h2>
+    <p class="hint">Mantené “Cascada” (arriba): todo a negro y destellan de a uno.</p>
+    <div class="chips" id="cascOrden">
+      <button data-co="izq">Izq → der</button><button data-co="der">Der → izq</button><button data-co="ida">Ida y vuelta</button>
+      <button data-co="centro">Del centro</button><button data-co="afuera">Al centro</button><button data-co="filas">Por truss</button><button data-co="azar">Al azar</button></div>
+    <div class="chips" id="cascDiv"><button data-cdiv="1">1 por tiempo</button><button data-cdiv="2">2</button><button data-cdiv="4">4</button><button data-cdiv="8">8</button>
+      <button data-cwhite>Blanco</button></div>
   </section>
 
   <section data-tab="mov">

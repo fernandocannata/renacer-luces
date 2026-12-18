@@ -67,8 +67,8 @@ output { font: 600 15px var(--num); min-width: 44px; text-align: right; font-var
 .bo { color: var(--red); background: transparent; border-color: rgba(224, 71, 90, .45); padding: 10px 12px; }
 .bo.on { background: var(--red); color: #fff; box-shadow: 0 0 18px rgba(224, 71, 90, .6); }
 
-.holds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px 12px 4px; }
-.holds button { padding: 16px 4px; font-size: 15px; }
+.holds { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 10px 10px 4px; }
+.holds button { padding: 16px 2px; font-size: 14px; }
 .holds button.held { background: #fff; color: #000; box-shadow: 0 0 22px rgba(255, 255, 255, .55); }
 .clr { background: transparent; border-color: rgba(217, 165, 91, .5); color: var(--amber); }
 .master, .dimrow { display: grid; grid-template-columns: 72px 1fr 50px; gap: 10px; align-items: center; padding: 2px 12px; }

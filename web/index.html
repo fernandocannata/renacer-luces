@@ -52,6 +52,40 @@
         <p class="hint" id="s2rate"></p>
       </div>
     </span>
+    <span class="s2wrap cwrap">
+      <button id="btnCasc" title="Mantener: todo a negro y los equipos destellan de a uno, en secuencia (tecla W)">Cascada</button>
+      <button id="btnCascCfg" class="s2cfg" title="Ajustar el strobo en cascada" aria-expanded="false" aria-controls="cPop">▾</button>
+      <div id="cPop" class="s2pop" hidden>
+        <h3>Strobo en cascada</h3>
+        <p class="hint" style="margin:0 0 6px">Mientras lo mantenés (o la tecla W) todo va a negro y cada equipo destella cuando le toca.</p>
+        <label class="row">Orden</label>
+        <div class="row s2divs">
+          <button class="small ghost" data-co="izq">Izq → der</button>
+          <button class="small ghost" data-co="der">Der → izq</button>
+          <button class="small ghost" data-co="ida">Ida y vuelta</button>
+          <button class="small ghost" data-co="centro">Del centro afuera</button>
+          <button class="small ghost" data-co="afuera">De afuera al centro</button>
+          <button class="small ghost" data-co="filas">Truss por truss</button>
+          <button class="small ghost" data-co="azar">Al azar</button>
+        </div>
+        <label class="row"><input type="radio" name="cmode" value="sync"> Al tempo</label>
+        <div class="row s2divs">
+          <button class="small ghost" data-cdiv="1">1 equipo por tiempo</button>
+          <button class="small ghost" data-cdiv="2">2</button>
+          <button class="small ghost" data-cdiv="4">4</button>
+          <button class="small ghost" data-cdiv="8">8</button>
+        </div>
+        <label class="row"><input type="radio" name="cmode" value="free"> Libre</label>
+        <div class="slider"><label for="chz">Velocidad</label><input type="range" id="chz" min="1" max="16" step="0.5"><output id="chzVal"></output></div>
+        <label class="row">Destellos de cada uno</label>
+        <div class="row s2divs"><button class="small ghost" data-cdest="1">1</button><button class="small ghost" data-cdest="2">2</button><button class="small ghost" data-cdest="3">3</button>
+          <span class="hint" style="margin:0 4px 0 10px">Prendidos a la vez</span><button class="small ghost" data-ccola="1">1</button><button class="small ghost" data-ccola="2">2</button><button class="small ghost" data-ccola="3">3</button></div>
+        <label class="row">Equipos</label>
+        <div class="row s2divs"><button class="small ghost" data-cq="todos">Todos</button><button class="small ghost" data-cq="pares">Solo pares</button><button class="small ghost" data-cq="cabezales">Solo cabezales</button></div>
+        <label class="row"><input type="checkbox" id="cwhite"> Destellos en blanco</label>
+        <p class="hint" id="crate"></p>
+      </div>
+    </span>
     <button id="btnBlind" title="Programar sin que lo vea el público: después lo pasás con el fader Blind o con «A vivo»">Blind</button>
     <button id="btnClear" title="Vuelve todo a cero, como recién abierto. Se puede deshacer.">Clear</button>
     <button id="btnBlackout" title="Apaga todo hasta que lo vuelvas a tocar (tecla B)">Blackout</button>
@@ -407,7 +441,7 @@
             <dt><span class="kbd">Espacio</span></dt><dd>GO de la secuencia</dd>
             <dt><span class="kbd">1</span>…<span class="kbd">9</span></dt><dd>Escenas 1 a 9</dd>
             <dt><span class="kbd">T</span></dt><dd>Tap de tempo</dd>
-            <dt><span class="kbd">F</span> / <span class="kbd">S</span> / <span class="kbd">A</span></dt><dd>Flash, strobo y Strobo 2 (mientras la mantenés apretada)</dd>
+            <dt><span class="kbd">F</span> / <span class="kbd">S</span> / <span class="kbd">A</span> / <span class="kbd">W</span></dt><dd>Flash, strobo, Strobo 2 y Cascada (mientras la mantenés apretada)</dd>
             <dt><span class="kbd">H</span></dt><dd>Humo (mientras la mantenés apretada)</dd>
             <dt><span class="kbd">B</span></dt><dd>Blackout</dd>
             <dt><span class="kbd">Ctrl</span> + <span class="kbd">A</span></dt><dd>Seleccionar todos</dd>

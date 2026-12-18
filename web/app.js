@@ -198,9 +198,10 @@ function renderTop() {
   setVal($('#master'), S.master);
   $('#masterVal').textContent = pct(S.master);
   $('#btnBlackout').classList.toggle('on', S.blackout);
-  for (const [k, b] of [['flash', '#btnFlash'], ['strobe', '#btnStrobe'], ['strobe2', '#btnStrobe2']])
+  for (const [k, b] of [['flash', '#btnFlash'], ['strobe', '#btnStrobe'], ['strobe2', '#btnStrobe2'], ['cascada', '#btnCasc']])
     $(b).classList.toggle('held', S.holds.includes(k));
   renderStrobe2();
+  renderCascada();
   if (S.output) renderOut(S.output);
 }
 
@@ -295,6 +296,23 @@ function renderStrobe2() {
   setVal($('#s2white'), st.white);
   const rate = st.sync ? S.bpm / 60 * st.div : st.hz;
   $('#s2rate').textContent = `Ahora: ${rate.toFixed(1).replace('.0', '')} destellos por segundo${st.sync ? ' a ' + Math.round(S.bpm) + ' BPM' : ''}.` + (rate > 12 ? ' Más de 12 por segundo puede verse irregular.' : '');
+}
+
+/* ------------------------------------------------------------ strobo en cascada */
+function renderCascada() {
+  const st = (S.settings && S.settings.cascada) || {};
+  const mark = (sel, on) => $$(sel).forEach((b) => (b.className = 'small ' + (on(b) ? 'on' : 'ghost')));
+  mark('[data-co]', (b) => b.dataset.co === st.orden);
+  mark('[data-cdiv]', (b) => st.sync && +b.dataset.cdiv === +st.div);
+  mark('[data-cdest]', (b) => +b.dataset.cdest === +st.destellos);
+  mark('[data-ccola]', (b) => +b.dataset.ccola === +st.cola);
+  mark('[data-cq]', (b) => b.dataset.cq === st.quienes);
+  for (const r of $$('input[name=cmode]')) r.checked = (r.value === 'sync') === !!st.sync;
+  setVal($('#chz'), st.hz);
+  $('#chzVal').textContent = (+st.hz || 0).toFixed(1) + '/s';
+  setVal($('#cwhite'), st.white);
+  const rate = st.sync ? S.bpm / 60 * st.div : st.hz;
+  $('#crate').textContent = `Ahora: ${rate.toFixed(1).replace('.0', '')} equipos por segundo${st.sync ? ' a ' + Math.round(S.bpm) + ' BPM' : ''}.`;
 }
 
 /* ------------------------------------------------------------ equipos */
@@ -1033,6 +1051,21 @@ function buildStatic() {
   s2pop.addEventListener('click', (e) => { const b = e.target.closest('[data-s2div]'); if (b) api('strobe2_set', { sync: true, div: +b.dataset.s2div }); });
   $('#s2hz').oninput = (e) => { $('#s2hzVal').textContent = (+e.target.value).toFixed(1) + '/s'; sendLatest('s2hz', 'strobe2_set', { sync: false, hz: +e.target.value }); };
   $('#s2white').onchange = (e) => api('strobe2_set', { white: e.target.checked });
+  const cpop = $('#cPop');
+  $('#btnCascCfg').onclick = (e) => { e.stopPropagation(); cpop.hidden = !cpop.hidden; $('#btnCascCfg').setAttribute('aria-expanded', !cpop.hidden); };
+  document.addEventListener('click', (e) => { if (!cpop.hidden && !e.target.closest('.cwrap')) { cpop.hidden = true; $('#btnCascCfg').setAttribute('aria-expanded', false); } });
+  for (const r of $$('input[name=cmode]')) r.onchange = () => api('cascada_set', { sync: r.value === 'sync' });
+  cpop.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset;
+    if (d.co) api('cascada_set', { orden: d.co });
+    if (d.cdiv) api('cascada_set', { sync: true, div: +d.cdiv });
+    if (d.cdest) api('cascada_set', { destellos: +d.cdest });
+    if (d.ccola) api('cascada_set', { cola: +d.ccola });
+    if (d.cq) api('cascada_set', { quienes: d.cq });
+  });
+  $('#chz').oninput = (e) => { $('#chzVal').textContent = (+e.target.value).toFixed(1) + '/s'; sendLatest('chz', 'cascada_set', { sync: false, hz: +e.target.value }); };
+  $('#cwhite').onchange = (e) => api('cascada_set', { white: e.target.checked });
   $('#btnBlind').onclick = () => api('blind', { on: !S.blind });
   $('#blindGo').onclick = () => api('blind_go', {});
   $('#blindCancel').onclick = () => api('blind_cancel');
@@ -1041,7 +1074,7 @@ function buildStatic() {
     sel.clear(); lastScene = null; sigs.scenes = null; selectionChanged(); renderScenes();
     toast('Todo a cero', false, { label: 'Deshacer', fn: () => api('undo_clear').then((ok) => ok && toast('Listo, volvió como estaba')) });
   };
-  for (const [k, b] of [['flash', '#btnFlash'], ['strobe', '#btnStrobe'], ['strobe2', '#btnStrobe2']]) {
+  for (const [k, b] of [['flash', '#btnFlash'], ['strobe', '#btnStrobe'], ['strobe2', '#btnStrobe2'], ['cascada', '#btnCasc']]) {
     const el = $(b);
     const on = (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); el.classList.add('held'); api('hold', { kind: k, on: true }); };
     const off = () => { if (!el.classList.contains('held')) return; el.classList.remove('held'); api('hold', { kind: k, on: false }); };
@@ -1588,7 +1621,7 @@ function buildStatic() {
   $('#btnQuit').onclick = () => { if (confirm('Se apagan todas las luces y se cierra el programa. ¿Seguro?')) api('quit'); };
 
   // teclado
-  const holdKeys = { f: 'flash', s: 'strobe', a: 'strobe2', h: 'humo' };
+  const holdKeys = { f: 'flash', s: 'strobe', a: 'strobe2', w: 'cascada', h: 'humo' };
   const isTyping = (e) => e.target.matches('input[type=text], input[type=number], textarea, select');
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !isTyping(e)) { e.preventDefault(); applyGroup('all'); return; }
@@ -1603,7 +1636,7 @@ function buildStatic() {
   });
   document.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if (holdKeys[k]) api('hold', { kind: holdKeys[k], on: false }); });
   // seguridad: si la ventana pierde el foco, se sueltan flash/strobo/humo
-  window.addEventListener('blur', () => { if (S) for (const k of S.holds) if (['flash', 'strobe', 'strobe2', 'humo'].includes(k) || k.startsWith('g:')) api('hold', { kind: k, on: false }); });
+  window.addEventListener('blur', () => { if (S) for (const k of S.holds) if (['flash', 'strobe', 'strobe2', 'cascada', 'humo'].includes(k) || k.startsWith('g:')) api('hold', { kind: k, on: false }); });
 }
 
 function xyMove(e) {

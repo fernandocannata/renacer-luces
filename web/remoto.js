@@ -227,6 +227,12 @@ function buildStatic() {
     S.fx.filter((f) => f.type.startsWith('f_') && f.type !== 'f_canon' && f.ids.some((i) => ids.has(i)))
       .forEach((f) => api('update_fx', { id: f.id, params: { cruce } }));
   });
+  $('#cascOrden').addEventListener('click', (e) => { const b = e.target.closest('[data-co]'); if (b) api('cascada_set', { orden: b.dataset.co }); });
+  $('#cascDiv').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.cdiv) api('cascada_set', { sync: true, div: +b.dataset.cdiv });
+    else api('cascada_set', { white: !((S.settings || {}).cascada || {}).white });
+  });
   $('#stack').onclick = () => { stack = !stack; $('#stack').classList.toggle('on', stack); $('#stack').setAttribute('aria-pressed', stack); };
   $('#movStop').onclick = () => {
     const ids = new Set(moverIds());
@@ -263,7 +269,7 @@ function buildStatic() {
     sendLatest(k, 'set_attrs', { ids, attrs: { [k]: +e.target.value } });
   };
 
-  window.addEventListener('blur', () => { if (S) for (const k of S.holds) if (['flash', 'strobe', 'strobe2'].includes(k) || k.startsWith('g:')) api('hold', { kind: k, on: false }); });
+  window.addEventListener('blur', () => { if (S) for (const k of S.holds) if (['flash', 'strobe', 'strobe2', 'cascada'].includes(k) || k.startsWith('g:')) api('hold', { kind: k, on: false }); });
 }
 
 /* ------------------------------------------------------------ estado */
@@ -291,6 +297,10 @@ function render() {
   for (const b of $$('[data-hold]')) b.classList.toggle('held', S.holds.includes(b.dataset.hold));
   if (document.activeElement !== $('#master')) $('#master').value = S.master;
   $('#masterVal').textContent = pct(S.master);
+  const cs = (S.settings && S.settings.cascada) || {};
+  for (const b of $$('#cascOrden [data-co]')) b.classList.toggle('on', b.dataset.co === cs.orden);
+  for (const b of $$('#cascDiv [data-cdiv]')) b.classList.toggle('on', !!cs.sync && +b.dataset.cdiv === +cs.div);
+  $('#cascDiv [data-cwhite]').classList.toggle('on', !!cs.white);
   renderSel(); renderCues(); renderScenes(); renderFx(); renderMov(); renderColor(); renderHaz(); renderFaders(); renderPalettes();
 }
 

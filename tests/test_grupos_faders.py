@@ -295,3 +295,28 @@ def test_puestos_del_truss():
     e.even_row("Dúo")
     g = next(x for x in e.groups() if x["name"] == "Dúo")
     assert sorted(g["pos"][i] for i in (a, b)) == [25, 75]
+
+
+def test_strobo_en_cascada():
+    e = make()
+    e.set_cascada(quienes="pares", sync=False, hz=10, orden="izq", destellos=1, cola=1)
+    steps = e.cascada_steps()
+    assert [s[0] for s in steps] == [f for f in PAR if any(f in s for s in steps)] and len(steps) == 8
+    e.set_hold("cascada", True)
+    lit_seq = []
+    for f in run(e, 1.6, 0.01):
+        lit = [i for i, d in enumerate(dims(f)) if d > 0]
+        assert len(lit) <= 1                  # de a uno, el resto a negro
+        if lit and (not lit_seq or lit_seq[-1] != lit[0]):
+            lit_seq.append(lit[0])
+    assert lit_seq[:8] == list(range(8)), lit_seq   # en secuencia, de izquierda a derecha
+    e.set_hold("cascada", False)
+    assert e.casc_pos == 0 or run(e, 0.1) and e.casc_pos == 0
+    # ida y vuelta, del centro, por filas y al azar arman pasos válidos
+    for o in ("ida", "centro", "afuera", "filas", "azar", "der"):
+        e.set_cascada(orden=o)
+        steps = e.cascada_steps()
+        assert steps and set(sum(steps, [])) == set(PAR)
+    e.set_cascada(orden="nada", div=3, destellos=9)
+    st = e.show["settings"]["cascada"]
+    assert st["orden"] == "der" and st["div"] in (2, 4) and st["destellos"] == 3
