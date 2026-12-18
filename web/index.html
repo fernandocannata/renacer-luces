@@ -182,6 +182,8 @@
         <div class="slider" style="margin-top:12px"><label for="limX">Tope a los costados</label><input type="range" id="limX" min="30" max="110" step="1"><output id="limXVal"></output></div>
         <p class="hint" style="margin-top:2px">Hasta dónde pueden girar hacia cada lado desde el frente, en todos los movimientos y posiciones. Con el trípode contra la pared, dejalo por debajo de 90° (todo a la derecha = sin tope).</p>
         <div class="colhead" style="margin-top:14px"><h3 style="margin:0">Movimientos</h3><span class="row" style="gap:6px"><button class="ghost small" id="btnMovStack" aria-pressed="false" title="Prendido: cada movimiento nuevo se suma a los que ya andan (hasta 4)">Sumar movimientos</button><button class="ghost small" id="btnMovStop">Frenar movimiento</button></span></div>
+        <div class="row" id="movCruce" style="gap:6px;margin:8px 0" title="Cruzados: el de la izquierda hace la figura del lado derecho y viceversa">
+          <span class="hint">Posición</span><button class="small on" data-mcruce="igual">Paralelos</button><button class="small ghost" data-mcruce="cruzados">Cruzados</button><button class="small ghost" data-mcruce="abiertos">Abiertos</button></div>
         <div class="movgrid" id="movPresets"></div>
         <div id="movList"></div>
 

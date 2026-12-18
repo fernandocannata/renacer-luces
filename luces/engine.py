@@ -789,8 +789,10 @@ class Engine:
             if not targets:
                 raise ValueError("Elegí cabezales")
             self._start_fade(fade)
-            for fid in targets:
-                pan, tilt = self.xy_to_pt(fid, *fn(self.mover_u(fid)))
+            # el lugar de cada uno se cuenta entre los elegidos: con 2 de 4 cabezales,
+            # "Cruzados" cruza a esos 2 entre sí
+            for k, fid in enumerate(targets):
+                pan, tilt = self.xy_to_pt(fid, *fn(frontal.head_u(k, len(targets))))
                 self.look[fid]["pan"], self.look[fid]["tilt"] = pan, tilt
             self.changed()  # si hay un movimiento corriendo, sigue desde la posición nueva
 
@@ -963,6 +965,8 @@ class Engine:
                             fx[k] = bool(v)
                         elif k in ("beats", "hz", "size", "spread", "altura", "apertura", "escalon"):
                             fx[k] = float(v)
+                        elif k == "cruce" and v in frontal.CRUCE_FN:
+                            fx[k] = v
                         elif k == "colors" and isinstance(v, list) and v:
                             fx[k] = [str(c) for c in v][:6]
             self.changed()
@@ -1022,7 +1026,11 @@ class Engine:
                         continue
                     # el movimiento se suma a la posición actual del cabezal (abanico, en V, etc.)
                     bx, by = self.pt_to_xy(fid, cur[fid]["pan"], cur[fid].get("tilt", 0.5))
-                    dx, dy = frontal.fx_xy(fx, self.mover_u(fid), k, len(fids), ph, fx["id"] + fid)
+                    u = frontal.head_u(k, len(fids))   # su lugar entre los cabezales del movimiento
+                    cfn = frontal.CRUCE_FN.get(fx.get("cruce") or "igual")
+                    if cfn:   # cruzados / abiertos: la figura se dibuja desde ese costado
+                        bx = cfn(u)
+                    dx, dy = frontal.fx_xy(fx, u, k, len(fids), ph, fx["id"] + fid)
                     pan, tilt = self.xy_to_pt(fid, bx + dx, by + dy)
                     cur[fid]["pan"], cur[fid]["tilt"] = pan, tilt
                 continue

@@ -340,3 +340,31 @@ def test_gobos_y_prisma_al_beat():
         e._apply_fx(cur, 0.0)
         states.append(cur[CAB[0]]["prism"])
     assert states == [1, 0]
+
+
+def test_cuadrado_cruzado_con_2_cabezales():
+    e = make()
+    a, b = CAB[1], CAB[2]   # 2 de los 4: se cruzan entre ellos
+    e.add_fx([a, b], "f_cuadrado", {"size": 0.3, "cruce": "cruzados"})
+    t = time.monotonic()
+    xs = {f: [] for f in (a, b)}
+    for k in range(60):
+        e.tick(t + k * 0.05)
+        for f in (a, b):
+            xs[f].append(e.preview[f]["x"])
+    ca = (max(xs[a]) + min(xs[a])) / 2
+    cb = (max(xs[b]) + min(xs[b])) / 2
+    assert ca > 0.4 and cb < -0.4, (ca, cb)   # el de la izquierda hace la figura a la derecha
+    assert max(xs[a]) - min(xs[a]) > 0.3       # y la sigue haciendo
+    fid = e.fx[0]["id"]
+    e.update_fx(fid, {"cruce": "igual"})
+    assert e.fx[0]["cruce"] == "igual"
+    e.update_fx(fid, {"cruce": "cualquiera"})
+    assert e.fx[0]["cruce"] == "igual"
+
+
+def test_cruzados_con_2_de_4_cabezales():
+    e = make()
+    e.front_layout(CAB[:2], "cruzados", fade=0)
+    xs = [e.pt_to_xy(f, e.look[f]["pan"], e.look[f]["tilt"])[0] for f in CAB[:2]]
+    assert xs[0] > 0 > xs[1]

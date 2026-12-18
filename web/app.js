@@ -646,6 +646,8 @@ function fxCard(f) {
     ${speed}${size}${frontExtra}
     ${fxSlider(f, 'spread', 'Desfase', 0, 1)}
     ${colors}
+    ${front && f.type !== 'f_canon' ? `<div class="row cruce" style="gap:6px;margin:6px 0"><span class="hint">Posición</span>${[['igual', 'Paralelos'], ['cruzados', 'Cruzados'], ['abiertos', 'Abiertos']].map(([k, n]) =>
+      `<button class="small ${(f.cruce || 'igual') === k ? 'on' : 'ghost'}" data-fxcruce="${f.id}" data-v="${k}">${n}</button>`).join('')}</div>` : ''}
     <div class="row">${front ? `<button class="small ${f.mirror ? 'on' : 'ghost'}" data-fx="${f.id}" data-k="mirror" title="Los de la izquierda se mueven al revés que los de la derecha">Espejo</button>` : ''}
       <button class="small ${f.reverse ? 'on' : 'ghost'}" data-fx="${f.id}" data-k="reverse">Invertir dirección</button></div>
   </div>`;
@@ -1313,6 +1315,7 @@ function buildStatic() {
     list.addEventListener('click', (e) => {
       const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.fxdel) api('remove_fx', { id: t.dataset.fxdel });
+      if (t.dataset.fxcruce) api('update_fx', { id: t.dataset.fxcruce, params: { cruce: t.dataset.v } });
       if (t.dataset.k === 'reverse' || t.dataset.k === 'mirror') {
         const f = S.fx.find((x) => x.id === t.dataset.fx); api('update_fx', { id: t.dataset.fx, params: { [t.dataset.k]: !f[t.dataset.k] } });
       }
@@ -1325,7 +1328,16 @@ function buildStatic() {
   // movimientos frontales
   buildMovStatic();
   const needMovers = () => { const t = moveTargets(); if (!t.length) toast('No hay cabezales en el show'); return t; };
-  let movStack = false;
+  let movStack = false, movCruce = 'igual';
+  // posición del movimiento: paralelos / cruzados / abiertos (para los nuevos y los que andan en los elegidos)
+  $('#movCruce').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mcruce]'); if (!b) return;
+    movCruce = b.dataset.mcruce;
+    $$('#movCruce [data-mcruce]').forEach((x) => { x.className = 'small ' + (x === b ? 'on' : 'ghost'); });
+    const t = new Set(moveTargets());
+    S.fx.filter((f) => f.type.startsWith('f_') && f.type !== 'f_canon' && f.ids.some((i) => t.has(i)))
+      .forEach((f) => api('update_fx', { id: f.id, params: { cruce: movCruce } }));
+  });
   $('#btnMovStack').onclick = () => {
     movStack = !movStack;
     $('#btnMovStack').className = 'small ' + (movStack ? 'on' : 'ghost');
@@ -1336,7 +1348,7 @@ function buildStatic() {
     const b = e.target.closest('[data-mpreset]'); if (!b) return;
     const t = needMovers(); if (!t.length) return;
     const p = INIT.frontal.presets[+b.dataset.mpreset];
-    if (await api('add_fx', { ids: t, type: p.type, params: { ...p.params, name: p.name }, stack: movStack }))
+    if (await api('add_fx', { ids: t, type: p.type, params: { ...p.params, name: p.name, ...(movCruce !== 'igual' ? { cruce: movCruce } : {}) }, stack: movStack }))
       toast(p.name + (movStack ? ' sumado' : ' en marcha'));
   });
   // altura: sube o baja sin cambiar hacia qué costado miran

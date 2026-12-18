@@ -8,7 +8,7 @@ const pct = (v) => Math.round((v || 0) * 100) + '%';
 const APP = window.RenacerApp || null;   // existe dentro de la app de Android
 
 let INIT = null, S = null, LIVE = { pv: {} }, PROF = {};
-let sel = null, lastScene = null, stack = false;   // sel: equipos elegidos en el celular
+let sel = null, lastScene = null, stack = false, cruce = 'igual';   // sel: equipos elegidos en el celular
 const sigs = {};
 const changed = (k, v) => { const s = JSON.stringify(v); if (sigs[k] === s) return false; sigs[k] = s; return true; };
 
@@ -205,7 +205,7 @@ function buildStatic() {
     const p = INIT.frontal.presets[+b.dataset.move];
     const ids = moverIds();
     if (!ids.length) return toast('Elegí al menos un cabezal', true);
-    if (await api('add_fx', { ids, type: p.type, params: { ...p.params, name: p.name }, stack })) toast(p.name + (stack ? ' sumado' : ' en marcha'));
+    if (await api('add_fx', { ids, type: p.type, params: { ...p.params, name: p.name, ...(cruce !== 'igual' ? { cruce } : {}) }, stack })) toast(p.name + (stack ? ' sumado' : ' en marcha'));
   });
   $('#movHeight').oninput = (e) => {
     const ids = moverIds(); if (!ids.length) return;
@@ -218,6 +218,15 @@ function buildStatic() {
     api('front_height', { ids, y: +b.dataset.hgt, fade: 0.6 });
   });
   $('#layouts').addEventListener('click', (e) => { const b = e.target.closest('[data-layout]'); if (!b) return; const ids = moverIds(); if (!ids.length) return toast('Elegí al menos un cabezal', true); api('front_layout', { ids, name: b.dataset.layout }); });
+  // paralelos / cruzados / abiertos: para los movimientos nuevos y los que ya andan en los elegidos
+  $('#cruce').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cruce]'); if (!b) return;
+    cruce = b.dataset.cruce;
+    $$('#cruce [data-cruce]').forEach((x) => x.classList.toggle('on', x === b));
+    const ids = new Set(moverIds());
+    S.fx.filter((f) => f.type.startsWith('f_') && f.type !== 'f_canon' && f.ids.some((i) => ids.has(i)))
+      .forEach((f) => api('update_fx', { id: f.id, params: { cruce } }));
+  });
   $('#stack').onclick = () => { stack = !stack; $('#stack').classList.toggle('on', stack); $('#stack').setAttribute('aria-pressed', stack); };
   $('#movStop').onclick = () => {
     const ids = new Set(moverIds());

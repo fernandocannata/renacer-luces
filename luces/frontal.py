@@ -97,7 +97,17 @@ SHAPES = {
 
 # Parámetros de un movimiento frontal (además de velocidad, desfase e invertir)
 DEFAULTS = {"size": 0.5, "altura": 0.0, "apertura": 0.0, "escalon": 0.0, "mirror": False,
-            "spread": 0.0, "beats": 8}
+            "spread": 0.0, "beats": 8, "cruce": "igual"}
+
+# Desde dónde hace el movimiento cada cabezal (u = su lugar entre los elegidos, -1 … +1):
+# "igual" = desde donde está apuntando; "cruzados" = el de la izquierda dibuja la figura
+# del lado derecho y viceversa (se cruzan al frente); "abiertos" = cada uno hacia su lado.
+CRUCES = [
+    ("igual", "Paralelos", None),
+    ("cruzados", "Cruzados", lambda u: -0.55 * u),
+    ("abiertos", "Abiertos", lambda u: 0.6 * u),
+]
+CRUCE_FN = {k: fn for k, _, fn in CRUCES}
 
 # Combinaciones listas para usar
 PRESETS = [
@@ -211,6 +221,7 @@ def catalog():
                      "duo": pid.startswith("duo_"),
                      "paths": preview_paths(kind, prm, n=2 if pid.startswith("duo_") else 4)}
                     for pid, name, kind, prm in PRESETS],
+        "cruces": [{"id": cid, "name": name} for cid, name, _ in CRUCES],
         "layouts": [{"id": lid, "name": name,
                      "points": [draw_point(head_u(k, 4), *fn(head_u(k, 4))) for k in range(4)]}
                     for lid, name, fn in LAYOUTS],
