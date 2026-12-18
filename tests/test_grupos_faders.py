@@ -132,7 +132,7 @@ def test_truss_y_piso_editables():
     e = make()
     perimetral(e)
     name = e.add_row("truss")
-    assert name == "Truss 1" and e.groups()[-1] == {"name": "Truss 1", "ids": [], "tipo": "vacio", "lugar": "truss"}
+    assert name == "Truss 1" and {k: e.groups()[-1][k] for k in ("name", "ids", "tipo", "lugar")} == {"name": "Truss 1", "ids": [], "tipo": "vacio", "lugar": "truss"}
     # la perimetral al piso
     e.update_row("Perimetral", lugar="piso")
     assert next(g for g in e.groups() if g["name"] == "Perimetral")["lugar"] == "piso"
@@ -263,3 +263,35 @@ def test_equipos_arriba_del_truss():
     e.place_fixture(ids[-1], row)  # sin montaje: lo deja como estaba
     assert e.fixture(ids[-1])["montaje"] == "arriba"
     assert ids[-1] in next(g["ids"] for g in e.groups() if g["name"] == row)
+
+
+def test_puestos_del_truss():
+    e = make()
+    e.add_row("truss", "Dúo")
+    a, b = CAB[:2]
+    for fid in (a, b):
+        e.place_fixture(fid, "Dúo")
+    for fid in PAR[:4]:
+        e.place_fixture(fid, "Dúo", montaje="arriba")
+    g = next(x for x in e.groups() if x["name"] == "Dúo")
+    # parejos: 2 abajo a 25% y 75%, 4 arriba a 12.5 / 37.5 / 62.5 / 87.5
+    assert [g["pos"][i] for i in (a, b)] == [25, 75]
+    assert [g["pos"][i] for i in PAR[:4]] == [12.5, 37.5, 62.5, 87.5]
+    # uno en cada punta: puesto 1 y 4 de 4
+    e.set_puesto(b, "Dúo", 3)
+    e.set_puesto(a, "Dúo", 0)
+    g = next(x for x in e.groups() if x["name"] == "Dúo")
+    assert g["pos"][a] == 12.5 and g["pos"][b] == 87.5
+    # a un puesto ocupado: se intercambian, y la lista queda de izquierda a derecha
+    e.set_puesto(a, "Dúo", 3)
+    g = next(x for x in e.groups() if x["name"] == "Dúo")
+    assert g["pos"][a] == 87.5 and g["pos"][b] == 12.5
+    assert [i for i in g["ids"] if i in (a, b)] == [b, a]
+    # los de arriba no se movieron
+    assert [g["pos"][i] for i in PAR[:4]] == [12.5, 37.5, 62.5, 87.5]
+    # más puestos y volver a parejos
+    e.update_row("Dúo", puestos=6)
+    assert next(x for x in e.groups() if x["name"] == "Dúo")["slots"]["colgado"] == 6
+    e.even_row("Dúo")
+    g = next(x for x in e.groups() if x["name"] == "Dúo")
+    assert sorted(g["pos"][i] for i in (a, b)) == [25, 75]

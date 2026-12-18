@@ -173,7 +173,9 @@ class Engine:
                 r = {"name": r}
             name = str(r.get("name", "")).strip()[:40]
             if name and all(x["name"] != name for x in out):
-                out.append({"name": name, "lugar": r.get("lugar") if r.get("lugar") in self.LUGARES else None})
+                p = r.get("puestos")
+                out.append({"name": name, "lugar": r.get("lugar") if r.get("lugar") in self.LUGARES else None,
+                            "puestos": int(p) if isinstance(p, (int, float)) and 2 <= p <= 16 else None})
         return out
 
     def groups(self):
@@ -196,6 +198,8 @@ class Engine:
         for g in groups:
             lugar = (meta.get(g["name"]) or {}).get("lugar")
             g["lugar"] = lugar or ("piso" if g["tipo"] == "humo" else "truss")
+            g["puestos"] = (meta.get(g["name"]) or {}).get("puestos")
+            self._layout_row(g)
         if rows:
             pos = {r["name"]: i for i, r in enumerate(rows)}
             base = {g["name"]: i for i, g in enumerate(groups)}
@@ -203,7 +207,103 @@ class Engine:
         return groups
 
     def _save_rows(self, groups):
-        self.show["settings"]["filas"] = [{"name": g["name"], "lugar": g["lugar"]} for g in groups][:40]
+        self.show["settings"]["filas"] = [
+            dict({"name": g["name"], "lugar": g["lugar"]}, **({"puestos": g["puestos"]} if g.get("puestos") else {}))
+            for g in groups][:40]
+
+    def _side(self, f, lugar):
+        """En un truss cada equipo va colgado (abajo) o arriba; en el piso hay un solo lado."""
+        return "arriba" if lugar == "truss" and f.get("montaje") == "arriba" else "colgado"
+
+    def _layout_row(self, g):
+        """Dónde va cada equipo a lo largo de la fila (x en % del ancho), en g["pos"] y g["slots"].
+        Si nadie de un lado eligió puesto, quedan equidistantes a lo ancho del truss. Si alguno
+        eligió, ese lado usa los 'puestos' del truss (por defecto 4, o la cantidad de equipos
+        si son más): los elegidos van a su puesto y el resto ocupa los libres en orden."""
+        fs = [self.fixture(i) for i in g["ids"]]
+        sides = {"arriba": [], "colgado": []}
+        for f in fs:
+            sides[self._side(f, g["lugar"])].append(f)
+        P = g.get("puestos") or max(4, len(sides["arriba"]), len(sides["colgado"]))
+        g["pos"], g["slots"], g["puesto"] = {}, {}, {}
+        for side, lst in sides.items():
+            n = max(P, len(lst))
+            g["slots"][side] = n
+            if not any(isinstance(f.get("puesto"), int) for f in lst):
+                for i, f in enumerate(lst):
+                    g["pos"][f["id"]] = round((i + 0.5) / len(lst) * 100, 2)
+                continue
+            taken = {}
+            for f in lst:
+                s = f.get("puesto")
+                if isinstance(s, int) and 0 <= s < n and s not in taken:
+                    taken[s] = f["id"]
+            free = [s for s in range(n) if s not in taken]
+            for f in lst:
+                if f["id"] not in taken.values():
+                    taken[free.pop(0)] = f["id"]
+            for s, fid in taken.items():
+                g["puesto"][fid] = s
+                g["pos"][fid] = round((s + 0.5) / n * 100, 2)
+
+    def _sort_row(self, row):
+        """Deja los equipos de la fila en la lista de izquierda a derecha (así los efectos
+        en cadena y la numeración siguen el orden en que están colgados)."""
+        g = next(x for x in self.groups() if x["name"] == row)
+        lst = self.show["fixtures"]
+        idx = [i for i, f in enumerate(lst) if f["id"] in g["pos"]]
+        items = sorted((lst[i] for i in idx), key=lambda f: (self._side(f, g["lugar"]), g["pos"][f["id"]]))
+        for i, f in zip(idx, items):
+            lst[i] = f
+
+    def set_puesto(self, fid, row, puesto, montaje=None):
+        """Pone un equipo en un puesto del truss (0 = punta izquierda). Si el puesto está
+        ocupado, los dos equipos se intercambian."""
+        with self.lock:
+            f = self.fixture(fid)
+            if not f:
+                raise ValueError("Equipo inexistente")
+            old = next((g for g in self.groups() if fid in g["ids"]), None)
+            old_slot = old["puesto"].get(fid) if old and old["name"] == row else None
+            old_side = self._side(f, old["lugar"]) if old else None
+            self.place_fixture(fid, row, None, montaje)
+            g = next(x for x in self.groups() if x["name"] == row)
+            side = self._side(f, g["lugar"])
+            n = g["slots"][side]
+            puesto = max(0, min(n - 1, int(puesto)))
+            mates = [self.fixture(i) for i in g["ids"] if i != fid and self._side(self.fixture(i), g["lugar"]) == side]
+            # todo ese lado pasa a usar puestos: los que estaban parejos van al puesto más cercano
+            used = set()
+            for m in sorted(mates, key=lambda m: g["pos"][m["id"]]):
+                s = g["puesto"].get(m["id"])
+                if s is None or s in used:
+                    want = g["pos"][m["id"]] / 100 * n - 0.5
+                    s = min((k for k in range(n) if k not in used), key=lambda k: abs(k - want))
+                used.add(s)
+                m["puesto"] = s
+            occ = next((m for m in mates if m["puesto"] == puesto), None)
+            if occ:
+                if old_slot is not None and old_side == side:
+                    occ["puesto"] = old_slot
+                else:
+                    free = [k for k in range(n) if k not in used]
+                    if free:
+                        occ["puesto"] = min(free, key=lambda k: abs(k - puesto))
+                    else:
+                        occ.pop("puesto", None)
+            f["puesto"] = puesto
+            self._sort_row(row)
+            self.changed()
+
+    def even_row(self, name):
+        """Vuelve a dejar la fila pareja: los equipos de cada lado, equidistantes."""
+        with self.lock:
+            g = next((x for x in self.groups() if x["name"] == name), None)
+            if not g:
+                raise ValueError("No existe esa fila")
+            for fid in g["ids"]:
+                self.fixture(fid).pop("puesto", None)
+            self.changed()
 
     def set_rows(self, names):
         """Orden de las filas (nombres de grupo, de arriba hacia abajo)."""
@@ -233,7 +333,7 @@ class Engine:
             self.changed()
             return name
 
-    def update_row(self, name, new_name=None, lugar=None):
+    def update_row(self, name, new_name=None, lugar=None, puestos=None):
         """Cambia el nombre de una fila (y el grupo de sus equipos) o si cuelga o va al piso."""
         with self.lock:
             groups = self.groups()
@@ -242,6 +342,9 @@ class Engine:
                 raise ValueError("No existe esa fila")
             if lugar in self.LUGARES:
                 g["lugar"] = lugar
+            if puestos is not None:
+                p = int(puestos or 0)
+                g["puestos"] = max(2, min(16, p)) if p else None
             if new_name is not None:
                 new_name = str(new_name).strip()[:40]
                 if not new_name:
@@ -282,6 +385,8 @@ class Engine:
             if not any(g["name"] == row for g in groups):
                 raise ValueError("No existe esa fila")
             self._save_rows(groups)  # que el orden de las filas no cambie al mover equipos
+            if f.get("grupo") != row or (montaje is not None and (montaje == "arriba") != (f.get("montaje") == "arriba")):
+                f.pop("puesto", None)  # cambió de truss o de lado: el puesto lo elige de nuevo
             f["grupo"] = row
             if montaje == "arriba":
                 f["montaje"] = "arriba"

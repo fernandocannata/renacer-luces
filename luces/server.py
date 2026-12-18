@@ -60,7 +60,7 @@ from .fixtures import CHANNEL_ATTRS, PALETTE, Library
 from .storage import Storage, base_dir, default_show, safe_name
 
 APP_NAME = "Renacer LightShow"
-APP_VERSION = "3.1"
+APP_VERSION = "3.2"
 
 
 def _read_build():
@@ -337,7 +337,11 @@ class App:
         elif cmd == "row_add":
             return e.add_row(c.get("lugar", "truss"), c.get("name"))
         elif cmd == "row_update":
-            e.update_row(c["name"], c.get("new_name"), c.get("lugar"))
+            e.update_row(c["name"], c.get("new_name"), c.get("lugar"), c.get("puestos"))
+        elif cmd == "set_puesto":
+            e.set_puesto(c["id"], c["row"], c["puesto"], c.get("montaje"))
+        elif cmd == "row_even":
+            e.even_row(c["name"])
         elif cmd == "row_remove":
             e.remove_row(c["name"])
         elif cmd == "place_fixture":

@@ -786,6 +786,24 @@ body.blind-on .stage { outline: 2px solid rgba(122,162,255,.7); outline-offset: 
 .stage.editing .rowbar .tag { position: static; }
 .stage.editing .rig { margin-bottom: 56px; }
 .stage.editing { padding-top: 12px; }
-.rig .fixrow.top .tag-in { position: static; align-self: flex-end; margin-bottom: 4px; flex: none; }
-.rig .fixrow.top { position: relative; padding-left: 86px; }
-.rig .fixrow.top .tag-in { position: absolute; left: 6px; bottom: 6px; margin: 0; }
+
+/* puestos a lo largo del truss: todos los equipos de un lado comparten la misma celda
+   y cada uno se corre a su x (en % del ancho), centrado */
+.stage .fixrow { display: grid; grid-template-columns: 100%; align-items: start; }
+.stage .fixrow.top { align-items: end; }
+.stage .fixrow > .tile, .stage .fixrow > .slot {
+  grid-area: 1 / 1; justify-self: start; flex: none;
+  width: min(70px, calc(100% / var(--n, 4)));
+  margin-left: calc(var(--x, 50) * 1% - min(35px, calc(50% / var(--n, 4))));
+}
+.stage .fixrow > .dropme { grid-area: 1 / 1; }
+.stage .fixrow > .slot {
+  align-self: stretch; min-height: 52px; box-sizing: border-box; border: 1px dashed rgba(217,165,91,.28);
+  border-radius: 8px; display: flex; align-items: flex-end; justify-content: center; pointer-events: none;
+}
+.stage .fixrow.top > .slot { align-items: flex-start; }
+.stage .fixrow > .slot b { font: 600 9px var(--num); color: rgba(217,165,91,.55); padding: 1px 0; }
+.stage .fixrow > .slot.hot { border: 2px solid var(--amber); background: rgba(217,165,91,.14); }
+.rig .truss .tag.onbar { top: 50%; transform: translateY(-50%); left: 22px; }
+.rowpuestos { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.rowpuestos input { width: 44px; }
